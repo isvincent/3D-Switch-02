@@ -1,0 +1,2760 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>交換器 (Switch) 3D 立體拆解互動實驗室</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tone@14.8.49/build/Tone.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #080e1a;
+      color: #e2e8f0;
+      font-family: 'Inter', 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+    .glass {
+      background: rgba(11, 18, 32, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+    .glass-soft {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.3);
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.4);
+      border-radius: 9999px;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, #0ea5e9 0%, #22d3ee 50%, #a855f7 100%);
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 18px;
+      width: 18px;
+      border-radius: 9999px;
+      background: #f8fafc;
+      border: 2px solid #0284c7;
+      margin-top: -6px;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+    }
+    .pulse-dot {
+      animation: pulseGlow 1.8s infinite;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .tab-active {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.32), rgba(56, 189, 248, 0.16));
+      border-color: rgba(56, 189, 248, 0.7);
+      color: #f0f9ff;
+    }
+    #tooltip-3d {
+      pointer-events: none;
+      transition: opacity 0.15s ease;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-container" aria-label="交換器 3D 立體拆解場景"></div>
+
+  <!-- 3D Hover Tooltip -->
+  <div id="tooltip-3d" class="fixed z-30 hidden px-2.5 py-1.5 rounded-lg glass text-xs font-medium text-sky-100 whitespace-nowrap">
+    <span id="tooltip-title" class="font-bold text-cyan-300"></span>
+    <span id="tooltip-sub" class="text-slate-300 ml-1.5"></span>
+  </div>
+
+  <!-- Top Navigation & Global Controls -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Brand -->
+    <div class="glass rounded-2xl px-3.5 py-2 flex items-center gap-2.5 pointer-events-auto">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-sky-500/30 shrink-0">
+        <i data-lucide="network" class="w-4 h-4 text-slate-950"></i>
+      </div>
+      <div class="leading-tight">
+        <h1 class="text-sm sm:text-base font-bold text-white tracking-tight">交換器 (Switch) 3D 立體拆解實驗室</h1>
+        <p class="text-[11px] text-sky-300/90 hidden sm:block">點擊 3D 元件、人物或機台即可互動探索</p>
+      </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <button id="btn-reset-view" class="glass hover:bg-sky-500/25 active:scale-95 transition px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-sky-100 flex items-center gap-1.5" title="重設鏡頭至全景視角">
+        <i data-lucide="maximize-2" class="w-4 h-4 text-cyan-300"></i>
+        <span>回到全景</span>
+      </button>
+
+      <button id="btn-tour" class="glass hover:bg-violet-500/25 active:scale-95 transition px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-violet-100 flex items-center gap-1.5" title="啟動或暫停自動導覽">
+        <i data-lucide="play-circle" class="w-4 h-4 text-violet-300"></i>
+        <span id="tour-btn-text" class="hidden sm:inline">自動導覽</span>
+      </button>
+
+      <button id="btn-voice" class="glass hover:bg-cyan-500/25 active:scale-95 transition px-2.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-cyan-100 flex items-center gap-1.5" title="開關教學語音旁白 (繁體中文)">
+        <i data-lucide="mic" id="voice-icon" class="w-4 h-4 text-cyan-300"></i>
+        <span id="voice-label" class="hidden sm:inline">語音開</span>
+      </button>
+
+      <button id="btn-audio" class="glass hover:bg-emerald-500/25 active:scale-95 transition px-2.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-100 flex items-center gap-1.5" title="開關 Tone.js 合成音效">
+        <i data-lucide="volume-2" id="audio-icon" class="w-4 h-4 text-emerald-400"></i>
+        <span id="audio-label" class="hidden md:inline">音效開</span>
+      </button>
+
+      <button id="btn-toggle-panel" class="glass hover:bg-slate-700/60 active:scale-95 transition px-2.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-100 flex items-center gap-1.5" title="展開或收合教學儀表板">
+        <i data-lucide="panel-right" class="w-4 h-4 text-sky-300"></i>
+        <span class="hidden md:inline">教學面板</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Tour Caption Banner (visible during Auto Tour) -->
+  <div id="tour-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-20 hidden w-[92%] max-w-xl glass rounded-2xl px-4 py-3 border-violet-400/40">
+    <div class="flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="px-2 py-0.5 rounded-full bg-violet-500/30 text-violet-200 text-[11px] font-bold shrink-0" id="tour-step-badge">1 / 6</span>
+        <span class="text-sm font-bold text-white truncate" id="tour-title">導覽標題</span>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="btn-tour-prev" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-200" title="上一站">
+          <i data-lucide="chevron-left" class="w-4 h-4"></i>
+        </button>
+        <button id="btn-tour-next" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-200" title="下一站">
+          <i data-lucide="chevron-right" class="w-4 h-4"></i>
+        </button>
+        <button id="btn-tour-stop" class="p-1.5 rounded-lg hover:bg-rose-500/25 text-rose-300" title="結束導覽">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+    <p id="tour-desc" class="text-xs text-slate-200 mt-1.5 leading-relaxed"></p>
+  </div>
+
+  <!-- Character / Object Dialogue Toast -->
+  <div id="speech-bubble" class="fixed bottom-28 left-3 sm:left-4 z-20 hidden max-w-xs sm:max-w-sm glass rounded-2xl p-3.5 border-cyan-400/40">
+    <div class="flex items-start justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span id="speech-avatar" class="w-7 h-7 rounded-full bg-cyan-500/25 border border-cyan-400/50 flex items-center justify-center text-sm">👨‍💻</span>
+        <div>
+          <div id="speech-name" class="text-xs font-bold text-cyan-300">林工程師</div>
+          <div id="speech-role" class="text-[10px] text-slate-400">網路架構師</div>
+        </div>
+      </div>
+      <button id="btn-close-speech" class="text-slate-400 hover:text-white p-0.5">
+        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+    <p id="speech-text" class="text-xs text-slate-100 mt-2 leading-relaxed"></p>
+    <div id="speech-actions" class="mt-2.5 flex flex-wrap gap-1.5"></div>
+  </div>
+
+  <!-- Left Mini Live Telemetry Pill (Desktop & Tablet) -->
+  <aside class="fixed top-20 left-3 z-10 hidden lg:flex flex-col gap-2 w-56 pointer-events-auto">
+    <div class="glass rounded-2xl p-3">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>
+          即時交換器遙測
+        </span>
+        <span id="hud-mode-tag" class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-200 font-semibold">L2 交換中</span>
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <div class="bg-slate-900/70 rounded-xl p-2 border border-slate-700/50">
+          <div class="text-[10px] text-slate-400">即時吞吐量</div>
+          <div class="font-bold text-cyan-300 text-sm"><span id="kpi-throughput">14.8</span> <span class="text-[10px] font-normal">Gbps</span></div>
+        </div>
+        <div class="bg-slate-900/70 rounded-xl p-2 border border-slate-700/50">
+          <div class="text-[10px] text-slate-400">轉發延遲</div>
+          <div class="font-bold text-emerald-300 text-sm"><span id="kpi-latency">2.4</span> <span class="text-[10px] font-normal">µs</span></div>
+        </div>
+        <div class="bg-slate-900/70 rounded-xl p-2 border border-slate-700/50">
+          <div class="text-[10px] text-slate-400">ASIC 溫度</div>
+          <div class="font-bold text-amber-300 text-sm"><span id="kpi-temp">44.2</span> <span class="text-[10px] font-normal">°C</span></div>
+        </div>
+        <div class="bg-slate-900/70 rounded-xl p-2 border border-slate-700/50">
+          <div class="text-[10px] text-slate-400">風扇轉速</div>
+          <div class="font-bold text-violet-300 text-sm"><span id="kpi-rpm">4200</span> <span class="text-[10px] font-normal">RPM</span></div>
+        </div>
+      </div>
+      <div class="mt-2 pt-2 border-t border-slate-700/50 flex items-center justify-between text-[11px]">
+        <span class="text-slate-400">PoE+ 供電負載</span>
+        <span class="text-sky-200 font-semibold"><span id="kpi-poe">142</span>W / 370W</span>
+      </div>
+      <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1">
+        <div id="kpi-poe-bar" class="h-full bg-gradient-to-r from-sky-400 to-cyan-300 rounded-full transition-all duration-500" style="width: 38%"></div>
+      </div>
+    </div>
+
+    <!-- Quick Interactive Characters & Devices Shortcut -->
+    <div class="glass rounded-2xl p-2.5">
+      <div class="text-[11px] font-bold text-slate-300 mb-1.5 px-1">場景人物與巡檢裝置</div>
+      <div class="flex flex-col gap-1">
+        <button id="btn-focus-architect" class="text-left px-2.5 py-1.5 rounded-xl hover:bg-sky-500/20 transition flex items-center justify-between text-xs text-slate-200">
+          <span>👨‍💻 林工程師 (架構師)</span>
+          <span class="text-[10px] text-cyan-300">對話</span>
+        </button>
+        <button id="btn-focus-tech" class="text-left px-2.5 py-1.5 rounded-xl hover:bg-sky-500/20 transition flex items-center justify-between text-xs text-slate-200">
+          <span>👩‍🔧 陳技師 (機房巡檢)</span>
+          <span class="text-[10px] text-amber-300">巡邏中</span>
+        </button>
+        <button id="btn-focus-rover" class="text-left px-2.5 py-1.5 rounded-xl hover:bg-sky-500/20 transition flex items-center justify-between text-xs text-slate-200">
+          <span>🤖 熱像巡檢機器人</span>
+          <span class="text-[10px] text-emerald-300">掃描中</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Collapsible Teaching & Inspector Panel -->
+  <aside id="side-panel" class="fixed top-16 sm:top-20 right-3 bottom-24 z-20 w-[calc(100vw-24px)] sm:w-96 glass rounded-2xl flex flex-col overflow-hidden transition-transform duration-300">
+    <!-- Tabs -->
+    <div class="p-2 border-b border-slate-700/60 grid grid-cols-4 gap-1 shrink-0">
+      <button data-tab="role" class="tab-btn tab-active px-2 py-2 rounded-xl border border-transparent text-xs font-semibold transition">角色定位</button>
+      <button data-tab="structure" class="tab-btn px-2 py-2 rounded-xl border border-transparent text-xs font-semibold text-slate-300 hover:bg-white/5 transition">結構分解</button>
+      <button data-tab="principle" class="tab-btn px-2 py-2 rounded-xl border border-transparent text-xs font-semibold text-slate-300 hover:bg-white/5 transition">動作原理</button>
+      <button data-tab="quiz" class="tab-btn px-2 py-2 rounded-xl border border-transparent text-xs font-semibold text-slate-300 hover:bg-white/5 transition">隨堂測驗</button>
+    </div>
+
+    <!-- Voice Teaching Control Bar -->
+    <div class="px-3 py-1.5 border-b border-slate-700/50 bg-slate-900/60 flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span id="voice-dot" class="w-2 h-2 rounded-full bg-cyan-400 shrink-0"></span>
+        <span id="voice-status" class="text-[11px] text-slate-300 truncate">語音教學已就緒（點擊元件或按鈕自動解說）</span>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="btn-speak-current" class="px-2 py-0.5 rounded-lg bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-400/40 text-[11px] font-semibold text-cyan-100 transition" title="朗讀目前分頁教學內容">朗讀</button>
+        <button id="btn-stop-speech" class="hidden px-2 py-0.5 rounded-lg bg-rose-500/25 hover:bg-rose-500/40 border border-rose-400/40 text-[11px] font-semibold text-rose-200 transition" title="停止語音朗讀">停止</button>
+      </div>
+    </div>
+
+    <!-- Panel Content -->
+    <div id="panel-body" class="flex-1 overflow-y-auto custom-scroll p-3.5 space-y-3 text-xs leading-relaxed">
+      <!-- TAB 1: ROLE -->
+      <div id="tab-role" class="tab-content space-y-3">
+        <div class="bg-sky-500/10 border border-sky-400/30 rounded-xl p-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-sky-200 flex items-center gap-1.5">
+              <i data-lucide="layers" class="w-4 h-4 text-cyan-400"></i>
+              什麼是網路交換器 (Switch)？
+            </h2>
+            <button id="btn-speak-role" class="px-2 py-0.5 rounded-lg bg-sky-500/25 hover:bg-sky-500/40 text-[11px] text-sky-100 font-semibold shrink-0 transition">🔊 語音講解</button>
+          </div>
+          <p class="text-slate-200 mt-1.5">
+            交換器是運作於 OSI 參考模型<strong>第二層（資料連結層, Layer 2）</strong>的核心區域網路設備。它負責高速串聯辦公室或機房內的電腦、伺服器、無線基地台與印表機，並依據<strong>MAC 位址</strong>精準轉發資料訊框（Frame）。
+          </p>
+        </div>
+
+        <div class="space-y-1.5">
+          <h3 class="font-bold text-slate-200 text-xs">關鍵比較：集線器 vs 交換器 vs 路由器</h3>
+          <div class="overflow-x-auto rounded-xl border border-slate-700/70">
+            <table class="w-full text-[11px] text-left">
+              <thead class="bg-slate-800/90 text-sky-300">
+                <tr>
+                  <th class="p-2">比較項目</th>
+                  <th class="p-2">集線器 Hub</th>
+                  <th class="p-2 text-cyan-300">交換器 Switch</th>
+                  <th class="p-2">路由器 Router</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800 bg-slate-900/50 text-slate-200">
+                <tr>
+                  <td class="p-2 font-semibold text-slate-300">OSI 層級</td>
+                  <td class="p-2">L1 實體層</td>
+                  <td class="p-2 text-cyan-200 font-semibold">L2 資料連結層</td>
+                  <td class="p-2">L3 網路層</td>
+                </tr>
+                <tr>
+                  <td class="p-2 font-semibold text-slate-300">轉發依據</td>
+                  <td class="p-2">無（全廣播）</td>
+                  <td class="p-2 text-cyan-200 font-semibold">MAC 位址表</td>
+                  <td class="p-2">IP 路由表</td>
+                </tr>
+                <tr>
+                  <td class="p-2 font-semibold text-slate-300">碰撞網域</td>
+                  <td class="p-2 text-rose-300">全部共享 (易碰撞)</td>
+                  <td class="p-2 text-emerald-300 font-semibold">每埠獨立 (全雙工)</td>
+                  <td class="p-2">每介面獨立</td>
+                </tr>
+                <tr>
+                  <td class="p-2 font-semibold text-slate-300">核心任務</td>
+                  <td class="p-2">訊號中繼</td>
+                  <td class="p-2 text-cyan-200 font-semibold">區網高速交換</td>
+                  <td class="p-2">跨網段路由</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/70 border border-slate-700/60 rounded-xl p-3 space-y-2">
+          <div class="font-bold text-amber-300 flex items-center gap-1.5">
+            <i data-lucide="zap" class="w-4 h-4"></i>
+            實境對比模擬：為什麼不用 Hub？
+          </div>
+          <p class="text-slate-300">
+            在 Hub 模式下，所有連接埠共用同一條頻寬通道，容易發生封包碰撞；切換至 Switch 模式後，ASIC 晶片為每一對埠建立專屬高速通道！
+          </p>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button id="btn-sim-hub" class="px-2.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 font-semibold transition">
+              模擬 Hub 碰撞泛洪
+            </button>
+            <button id="btn-sim-switch" class="px-2.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 font-semibold transition">
+              模擬 Switch 獨立通道
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: STRUCTURE -->
+      <div id="tab-structure" class="tab-content hidden space-y-3">
+        <!-- Active Component Detail Card -->
+        <div id="part-detail-card" class="bg-gradient-to-br from-sky-900/50 to-slate-900/80 border border-sky-400/40 rounded-xl p-3">
+          <div class="flex items-center justify-between gap-2">
+            <span id="part-badge" class="px-2 py-0.5 rounded-full bg-cyan-500/25 text-cyan-200 text-[10px] font-bold">核心硬體</span>
+            <div class="flex items-center gap-2">
+              <button id="btn-speak-part" class="text-[11px] text-cyan-300 hover:text-white font-semibold">🔊 語音解說</button>
+              <button id="btn-part-explode-focus" class="text-[11px] text-sky-300 hover:text-white underline">展開查看內部</button>
+            </div>
+          </div>
+          <h3 id="part-title" class="text-sm font-bold text-white mt-1.5">主交換晶片與散熱片 (Switching ASIC)</h3>
+          <p id="part-desc" class="text-slate-200 mt-1">點擊下方任一結構模組，或直接點擊 3D 模型上的零組件，鏡頭將自動聚焦並解析其硬體角色。</p>
+          <div id="part-specs" class="mt-2 pt-2 border-t border-slate-700/60 grid grid-cols-2 gap-1.5 text-[11px]"></div>
+        </div>
+
+        <!-- Component List -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
+            <span>立體拆解組件清單 (8 大核心模組)</span>
+            <span>點擊聚焦</span>
+          </div>
+          <div id="part-list" class="grid grid-cols-1 gap-1.5"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: PRINCIPLE -->
+      <div id="tab-principle" class="tab-content hidden space-y-3">
+        <div class="bg-cyan-500/10 border border-cyan-400/30 rounded-xl p-3">
+          <h2 class="text-sm font-bold text-cyan-200 flex items-center gap-1.5">
+            <i data-lucide="cpu" class="w-4 h-4"></i>
+            交換器四大核心動作原理
+          </h2>
+          <p class="text-slate-300 mt-1">點擊下方按鈕，在 3D 實驗室中即時觀察乙太網路訊框（Frame）如何穿梭於網路線、RJ45 連接埠與 ASIC 晶片之間！</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-op-learn" class="p-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-left transition">
+            <div class="font-bold text-sky-200">1. MAC 位址學習</div>
+            <div class="text-[10px] text-slate-300 mt-0.5">記錄來源 MAC 與連接埠</div>
+          </button>
+          <button id="btn-op-flood" class="p-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-left transition">
+            <div class="font-bold text-amber-200">2. 未知單播泛洪</div>
+            <div class="text-[10px] text-slate-300 mt-0.5">查無目標時向他埠泛洪</div>
+          </button>
+          <button id="btn-op-unicast" class="p-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-left transition">
+            <div class="font-bold text-emerald-200">3. 精準單播轉發</div>
+            <div class="text-[10px] text-slate-300 mt-0.5">查表命中，一對一線速轉發</div>
+          </button>
+          <button id="btn-op-vlan" class="p-2.5 rounded-xl bg-violet-500/20 hover:bg-violet-500/35 border border-violet-400/40 text-left transition">
+            <div class="font-bold text-violet-200">4. VLAN 邏輯隔離</div>
+            <div class="text-[10px] text-slate-300 mt-0.5">阻隔跨 VLAN 廣播風暴</div>
+          </button>
+        </div>
+
+        <!-- Live Event Log -->
+        <div class="bg-slate-900/80 border border-slate-700/70 rounded-xl p-2.5">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-bold text-cyan-300">目前動作解析</span>
+            <span id="sim-status-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">待機中</span>
+          </div>
+          <p id="sim-explain" class="text-slate-200 text-[11px]">請點擊上方任一原理模擬按鈕，觀察 3D 封包流向與下方 MAC 位址表變化。</p>
+        </div>
+
+        <!-- Live CAM / MAC Table -->
+        <div class="bg-slate-900/80 border border-slate-700/70 rounded-xl p-2.5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] font-bold text-sky-200">即時 MAC 位址表 (CAM Table)</span>
+            <button id="btn-flush-cam" class="text-[10px] px-2 py-0.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 border border-rose-400/30 transition">清空重學</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-[11px] text-left">
+              <thead class="text-slate-400 border-b border-slate-700/70">
+                <tr>
+                  <th class="py-1">設備</th>
+                  <th class="py-1">MAC 位址</th>
+                  <th class="py-1">埠</th>
+                  <th class="py-1">VLAN</th>
+                </tr>
+              </thead>
+              <tbody id="cam-table-body" class="divide-y divide-slate-800/80 font-mono text-[10px]"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: QUIZ -->
+      <div id="tab-quiz" class="tab-content hidden space-y-3">
+        <div class="flex items-center justify-between bg-slate-900/70 rounded-xl p-2.5 border border-slate-700/60">
+          <span class="font-bold text-sky-200">交換器知識挑戰</span>
+          <span class="text-xs font-bold text-emerald-300">得分：<span id="quiz-score">0</span> / <span id="quiz-total">5</span></span>
+        </div>
+        <div id="quiz-card" class="bg-slate-900/70 border border-slate-700/60 rounded-xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-[11px] text-cyan-300 font-semibold" id="quiz-progress">第 1 題 / 共 5 題</div>
+            <button id="btn-speak-quiz" class="text-[11px] text-cyan-300 hover:text-white font-semibold">🔊 朗讀題目</button>
+          </div>
+          <h3 id="quiz-question" class="text-sm font-bold text-white leading-snug"></h3>
+          <div id="quiz-options" class="space-y-1.5"></div>
+          <div id="quiz-feedback" class="hidden rounded-xl p-2.5 text-xs"></div>
+          <div class="flex justify-end pt-1">
+            <button id="btn-quiz-next" class="hidden px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition">下一題</button>
+            <button id="btn-quiz-restart" class="hidden px-3 py-1.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-bold text-xs transition">重新測驗</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Explode & Quick Simulation Dock -->
+  <footer class="fixed bottom-3 left-3 right-3 z-20 flex justify-center pointer-events-none">
+    <div class="glass rounded-2xl px-3.5 py-2.5 w-full max-w-3xl pointer-events-auto flex flex-col sm:flex-row items-center gap-2.5 sm:gap-4">
+      <!-- Explode Slider -->
+      <div class="flex items-center gap-2.5 w-full sm:flex-1">
+        <span class="text-xs font-bold text-cyan-300 whitespace-nowrap flex items-center gap-1">
+          <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+          立體拆解
+        </span>
+        <input id="explode-slider" type="range" min="0" max="100" value="35" class="flex-1" aria-label="立體拆解程度滑桿" />
+        <span id="explode-val" class="text-xs font-mono font-bold text-white w-9 text-right">35%</span>
+      </div>
+
+      <!-- Quick Presets -->
+      <div class="flex items-center gap-1.5 w-full sm:w-auto justify-between sm:justify-end">
+        <button id="btn-assemble" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-sky-500/25 border border-slate-600/60 text-xs font-semibold text-slate-100 transition">組合</button>
+        <button id="btn-half-explode" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-sky-500/25 border border-slate-600/60 text-xs font-semibold text-slate-100 transition">半拆</button>
+        <button id="btn-full-explode" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-400/50 text-xs font-semibold text-cyan-100 transition">全拆解</button>
+        <button id="btn-send-packet" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/50 text-xs font-semibold text-emerald-100 flex items-center justify-center gap-1 transition">
+          <i data-lucide="send" class="w-3.5 h-3.5"></i>
+          <span>發送訊框</span>
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. EDUCATIONAL DATA & STATE
+      // =========================================================================
+      const PARTS_DATA = [
+        {
+          id: 'topCover',
+          name: '上蓋金屬機殼',
+          en: 'Top Steel Enclosure',
+          badge: '防護與屏蔽',
+          offset: [0, 2.35, 0],
+          camOffset: [3.5, 4.2, 4.8],
+          desc: '採用 1U 鍍鋅冷軋鋼板打造，提供機械保護、電磁干擾（EMI）屏蔽，並結合側邊散熱百葉窗形成強制前後對流風道。',
+          specs: [['材質', '1.2mm 冷軋鋼板'], ['標準尺寸', '1U (19吋機架)'], ['屏蔽等級', 'FCC Class A EMI'], ['散熱設計', '前後對流風道']]
+        },
+        {
+          id: 'frontPanel',
+          name: '前面板與連接埠陣列',
+          en: '24x RJ45 + 4x SFP+ Ports',
+          badge: '實體介面層',
+          offset: [0, 0.15, 1.95],
+          camOffset: [0.3, 2.6, 5.4],
+          desc: '配置 24 個 1Gbps RJ45 乙太網路埠與 4 個 10Gbps SFP+ 光纖上鏈埠。每個埠皆具雙色 Link/Act LED，即時顯示連線速率與封包傳輸狀態。',
+          specs: [['電口介面', '24× 1G RJ45 (PoE+)'], ['光纖上鏈', '4× 10G SFP+'], ['管理介面', 'RJ45 Console 埠'], ['雙工模式', '全雙工自動協商']]
+        },
+        {
+          id: 'asicModule',
+          name: '主交換晶片與散熱片',
+          en: 'Switching ASIC & Heatsink',
+          badge: '線速交換核心',
+          offset: [0, 1.28, 0.05],
+          camOffset: [2.6, 3.6, 3.2],
+          desc: '交換器的「大腦與高速公路」！專用積體電路（ASIC）以純硬體邏輯查閱 MAC 表並進行封包緩衝與線速交換，延遲僅數微秒。',
+          specs: [['背板頻寬', '128 Gbps'], ['轉發率', '95.2 Mpps'], ['交換方式', 'Store-and-Forward'], ['散熱模組', '高密度鋁擠鰭片']]
+        },
+        {
+          id: 'cpuMemory',
+          name: '控制平面 CPU 與記憶體',
+          en: 'Control CPU, RAM & CAM',
+          badge: '控制與表單',
+          offset: [-1.55, 0.95, -0.35],
+          camOffset: [-3.8, 3.3, 3.3],
+          desc: '控制 CPU 負責執行管理介面（CLI/Web）、STP 防迴圈與 VLAN 設定；CAM 內容定址記憶體則儲存高達 16K 筆 MAC 位址表，支援 O(1) 瞬間查詢。',
+          specs: [['控制核心', '雙核 ARM 1.2GHz'], ['系統記憶體', '512MB DDR4'], ['MAC 表容量', '16,384 筆 CAM'], ['支援協定', '802.1Q / RSTP / SNMP']]
+        },
+        {
+          id: 'mainPCB',
+          name: '主機板與高速背板匯流排',
+          en: 'Multi-Layer PCB & PHY Array',
+          badge: '高速訊號骨幹',
+          offset: [0, 0.08, 0],
+          camOffset: [3.2, 3.1, 3.8],
+          desc: '8 層高頻電路板整合實體層收發晶片（PHY）與阻抗匹配銅箔走線，將網路線的類比電訊號轉為數位訊框，並匯聚至交換核心。',
+          specs: [['PCB 層數', '8 層高頻阻抗板'], ['PHY 晶片', '6× 四埠千兆 PHY'], ['緩衝佇列', '2MB 共享封包緩衝'], ['訊號完整性', '差分對抗干擾走線']]
+        },
+        {
+          id: 'psuModule',
+          name: '雙冗余電源與 PoE+ 供電',
+          en: 'Redundant PSU & PoE+ Rails',
+          badge: '電力核心',
+          offset: [1.68, 0.68, -0.55],
+          camOffset: [4.5, 3.0, 2.5],
+          desc: '將市電 AC 轉換為穩定的直流 12V（主板）與 54V（IEEE 802.3at PoE+），可透過網路線直接為無線 AP 與監視攝影機供電。',
+          specs: [['總供電預算', '370W PoE+'], ['單埠上限', '30W (802.3at)'], ['轉換效率', '80 Plus 金牌 91%'], ['保護機制', '過載/短路自動斷電']]
+        },
+        {
+          id: 'fanArray',
+          name: '主動式散熱風扇陣列',
+          en: '3× PWM High-RPM Fans',
+          badge: '智慧溫控',
+          offset: [0, 0.45, -1.85],
+          camOffset: [2.2, 2.9, -4.6],
+          desc: '三組支援 PWM 智慧調速的高風壓軸流風扇，依據 ASIC 溫度感測器動態調整轉速，確保 24/7 全年無休機房運轉不降頻。',
+          specs: [['風扇數量', '3× 40mm 雙滾珠'], ['轉速範圍', '2,500–8,500 RPM'], ['控制方式', 'PWM 溫控曲線'], ['熱插拔', '支援模組化抽換']]
+        },
+        {
+          id: 'bottomChassis',
+          name: '底部機殼與機架耳片',
+          en: 'Bottom Chassis & Rack Mount',
+          badge: '結構基底',
+          offset: [0, -1.02, 0],
+          camOffset: [3.6, 1.3, 4.4],
+          desc: '承載主板與電源的剛性底座，兩側附有標準 19 吋機櫃固定耳片與 ESD 靜電接地螺柱，確保機房設備安全可靠接地。',
+          specs: [['固定方式', '標準 19 吋機櫃'], ['接地保護', '獨立 ESD 接地柱'], ['承重設計', '防變形加強肋'], ['防震腳墊', '可拆式矽膠止滑']]
+        }
+      ];
+
+      const END_DEVICES = [
+        { id: 'pcA', name: 'PC-A 研發主機', port: 1, vlan: 10, mac: '00:1A:2B:3C:4D:01', color: 0x38bdf8, pos: [-4.6, 0.9, 1.4], portIdx: 0 },
+        { id: 'pcB', name: 'PC-B 設計工作站', port: 5, vlan: 10, mac: '00:1A:2B:3C:4D:02', color: 0x22d3ee, pos: [-4.2, 0.9, -1.4], portIdx: 4 },
+        { id: 'srvC', name: 'Server-C 資料庫', port: 12, vlan: 10, mac: '00:1A:2B:3C:4D:03', color: 0x34d399, pos: [4.4, 1.3, -1.5], portIdx: 11 },
+        { id: 'pcD', name: 'PC-D 財務終端', port: 18, vlan: 20, mac: '00:1A:2B:3C:4D:04', color: 0xfbbf24, pos: [4.6, 0.9, 1.4], portIdx: 17 }
+      ];
+
+      const QUIZ_QUESTIONS = [
+        {
+          q: '標準網路交換器（L2 Switch）主要運作於 OSI 模型的哪一層，並依據什麼位址轉發資料？',
+          opts: ['實體層 (L1)，依據電訊號強度', '資料連結層 (L2)，依據 MAC 位址', '網路層 (L3)，依據 IP 位址', '傳輸層 (L4)，依據 TCP 埠號'],
+          ans: 1,
+          exp: '標準交換器運作於 OSI 第二層（資料連結層），透過查閱內部的 MAC 位址表（CAM Table）來決定訊框該從哪一個連接埠送出。'
+        },
+        {
+          q: '相較於傳統集線器（Hub），交換器最關鍵的效能優勢是什麼？',
+          opts: ['每個連接埠皆為獨立碰撞網域，支援全雙工同時收發', '完全不需要網路線即可無線傳輸', '可以自動取代防火牆阻擋所有駭客攻擊', '運作時完全不會產生熱量'],
+          ans: 0,
+          exp: 'Hub 的所有連接埠共用同一個碰撞網域；交換器讓每個連接埠成為獨立碰撞網域並支援全雙工，大幅提升區網頻寬利用率。'
+        },
+        {
+          q: '當交換器收到一個目的 MAC 位址「尚未記錄在 CAM 表中」的單播訊框時，會執行什麼動作？',
+          opts: ['直接將該訊框丟棄', '重新開機以更新記憶體', '泛洪（Flooding）：向同 VLAN 內除了來源埠以外的所有埠送出', '將訊框轉交給散熱風扇模組'],
+          ans: 2,
+          exp: '面對未知單播（Unknown Unicast），交換器會執行泛洪（Flooding），將訊框複製並送到同一 VLAN 內除了進入埠以外的所有其他連接埠。'
+        },
+        {
+          q: '交換器內部哪一個硬體元件負責以微秒級「線速」執行封包查表與交換轉發？',
+          opts: ['PoE+ 電源轉換器', '主交換晶片（Switching ASIC）', '上蓋鍍鋅鋼板', 'Console 序列管理埠'],
+          ans: 1,
+          exp: 'Switching ASIC 是專為封包交換設計的硬體晶片，能以純硬體電路平行查表與轉發，達到線速（Wire-Speed）與超低延遲。'
+        },
+        {
+          q: '在交換器上設定 VLAN（虛擬區域網路，如 VLAN 10 與 VLAN 20）的主要目的是什麼？',
+          opts: ['讓冷卻風扇轉速加倍', '將單一台實體交換器邏輯切割成多個獨立廣播域，提升安全與效能', '增加實體 RJ45 連接埠的數量', '把 1Gbps 網路線自動升級成光纖'],
+          ans: 1,
+          exp: 'VLAN 能在同一台交換器上邏輯隔離不同部門（如研發部與財務部）的廣播流量，防止廣播風暴並強化資安隔離。'
+        }
+      ];
+
+      const TOUR_STOPS = [
+        {
+          title: '1. 機房全景與交換器定位',
+          desc: '歡迎來到交換器 3D 立體拆解實驗室！中央展示台上是企業級 24 埠 PoE+ 交換器，周圍連接研發、設計、資料庫與財務終端，後方則是即時 NOC 戰情顯示幕。',
+          explode: 0.25,
+          cam: { theta: 0.55, phi: 1.08, radius: 13.5, target: [0, 1.9, 0] }
+        },
+        {
+          title: '2. 前面板 RJ45 與 SFP+ 光纖埠',
+          desc: '前面板提供 24 個 1G RJ45 電口與 4 個 10G SFP+ 光纖上鏈口。每埠皆為獨立碰撞網域，上方雙色 LED 燈會隨封包流量即時閃爍。',
+          explode: 0.45,
+          cam: { theta: 0.08, phi: 1.22, radius: 6.2, target: [0, 1.95, 1.2] }
+        },
+        {
+          title: '3. 全拆解：透視 ASIC 交換核心',
+          desc: '展開立體拆解！中央配備鋁製散熱鰭片的是 Switching ASIC 晶片，旁邊是控制 CPU 與儲存 MAC 位址表的 CAM 記憶體，所有訊框都在此完成微秒級轉發。',
+          explode: 1.0,
+          cam: { theta: 0.72, phi: 0.92, radius: 7.4, target: [0, 2.3, 0] }
+        },
+        {
+          title: '4. 雙冗余電源與 PWM 散熱風扇',
+          desc: '右側為支援 370W PoE+ 的電源模組，後方三組 PWM 軸流風扇會依據 ASIC 溫度即時調速，並由實驗室內的熱像機器人持續巡檢。',
+          explode: 0.85,
+          cam: { theta: 2.35, phi: 1.02, radius: 7.6, target: [0.3, 2.1, -0.5] }
+        },
+        {
+          title: '5. 實境演示：單播線速轉發',
+          desc: '觀察網路線上的發光訊框！當 PC-A 傳送資料給 Server-C 時，交換器查閱 CAM 表命中 Port 12，精準建立點對點通道，絕不干擾其他連接埠。',
+          explode: 0.35,
+          cam: { theta: -0.35, phi: 1.0, radius: 10.8, target: [0, 1.7, 0] },
+          action: 'unicast'
+        },
+        {
+          title: '6. NOC 戰情監控與工程師團隊',
+          desc: '後方大螢幕即時繪製吞吐量與 24 埠狀態，兩側螢幕顯示 MAC 表與溫控數據。點擊林工程師、陳技師或巡檢機器人，還能開啟專屬互動對話！',
+          explode: 0.15,
+          cam: { theta: -0.68, phi: 1.12, radius: 12.8, target: [0, 2.3, -1.2] }
+        }
+      ];
+
+      // App reactive state
+      const state = {
+        explodeTarget: 0.35,
+        explodeCurrent: 0.35,
+        selectedPartId: 'asicModule',
+        activeTab: 'role',
+        audioEnabled: true,
+        audioReady: false,
+        voiceEnabled: true,
+        isSpeaking: false,
+        panelOpen: window.innerWidth >= 768,
+        tourActive: false,
+        tourIndex: 0,
+        tourTimer: null,
+        simMode: 'idle', // idle | learn | flood | unicast | vlan | hub
+        camTable: [
+          { dev: 'PC-A 研發主機', mac: '00:1A:2B:3C:4D:01', port: 1, vlan: 10, age: 295 },
+          { dev: 'Server-C 資料庫', mac: '00:1A:2B:3C:4D:03', port: 12, vlan: 10, age: 288 }
+        ],
+        telemetry: {
+          throughput: 14.8,
+          latency: 2.4,
+          temp: 44.2,
+          rpm: 4200,
+          poe: 142,
+          history: [12, 13.5, 14.2, 13.8, 15.1, 14.8, 16.0, 14.5, 15.3, 14.8, 14.1, 15.6, 14.9, 15.2, 14.8]
+        },
+        techPatrol: true,
+        roverActive: true,
+        quizIndex: 0,
+        quizScore: 0,
+        quizAnswered: false
+      };
+
+      // =========================================================================
+      // 2. TONE.JS SYNTHESIZED AUDIO ENGINE
+      // =========================================================================
+      let synthClick, synthChime, synthFlood, synthServo, ambientNoise, ambientGain;
+
+      function initAudio() {
+        if (state.audioReady || typeof Tone === 'undefined') return;
+        try {
+          Tone.start();
+          synthClick = new Tone.Synth({
+            oscillator: { type: 'triangle' },
+            envelope: { attack: 0.005, decay: 0.08, sustain: 0.0, release: 0.05 }
+          }).toDestination();
+          synthClick.volume.value = -14;
+
+          synthChime = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'sine' },
+            envelope: { attack: 0.01, decay: 0.25, sustain: 0.05, release: 0.4 }
+          }).toDestination();
+          synthChime.volume.value = -16;
+
+          synthFlood = new Tone.MetalSynth({
+            frequency: 260,
+            envelope: { attack: 0.005, decay: 0.14, release: 0.08 },
+            harmonicity: 3.2,
+            modulationIndex: 14,
+            resonance: 1200,
+            octaves: 1.0
+          }).toDestination();
+          synthFlood.volume.value = -24;
+
+          synthServo = new Tone.MembraneSynth({
+            pitchDecay: 0.03,
+            octaves: 1.5,
+            envelope: { attack: 0.004, decay: 0.06, sustain: 0, release: 0.05 }
+          }).toDestination();
+          synthServo.volume.value = -22;
+
+          // Subtle server room fan hum
+          ambientGain = new Tone.Gain(state.audioEnabled ? 0.018 : 0).toDestination();
+          const filter = new Tone.Filter(180, 'lowpass').connect(ambientGain);
+          ambientNoise = new Tone.Noise('pink').connect(filter).start();
+
+          state.audioReady = true;
+        } catch (e) {
+          // Audio blocked or unavailable
+        }
+      }
+
+      function playSound(type) {
+        if (!state.audioEnabled) return;
+        initAudio();
+        if (!state.audioReady) return;
+        try {
+          const now = Tone.now();
+          if (type === 'click') synthClick.triggerAttackRelease('C5', '32n', now);
+          else if (type === 'select') synthChime.triggerAttackRelease(['E5', 'B5'], '16n', now);
+          else if (type === 'packet') synthChime.triggerAttackRelease(['G5', 'D6'], '32n', now);
+          else if (type === 'flood') synthFlood.triggerAttackRelease('16n', now);
+          else if (type === 'servo') synthServo.triggerAttackRelease('G2', '32n', now);
+          else if (type === 'correct') synthChime.triggerAttackRelease(['C5', 'E5', 'G5'], '8n', now);
+          else if (type === 'wrong') synthClick.triggerAttackRelease('A2', '8n', now);
+        } catch (e) {}
+      }
+
+      function toggleAudio() {
+        state.audioEnabled = !state.audioEnabled;
+        if (state.audioEnabled) initAudio();
+        if (ambientGain) {
+          ambientGain.gain.rampTo(state.audioEnabled ? 0.018 : 0, 0.25);
+        }
+        const icon = document.getElementById('audio-icon');
+        const label = document.getElementById('audio-label');
+        if (icon) {
+          icon.setAttribute('data-lucide', state.audioEnabled ? 'volume-2' : 'volume-x');
+          icon.classList.toggle('text-emerald-400', state.audioEnabled);
+          icon.classList.toggle('text-slate-400', !state.audioEnabled);
+        }
+        if (label) label.textContent = state.audioEnabled ? '音效開' : '已靜音';
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      // =========================================================================
+      // 2B. WEB SPEECH API VOICE NARRATION ENGINE (zh-TW)
+      // =========================================================================
+      let preferredZhVoice = null;
+
+      function loadZhVoices() {
+        if (!('speechSynthesis' in window)) return;
+        const voices = window.speechSynthesis.getVoices() || [];
+        preferredZhVoice =
+          voices.find((v) => /zh[-_]TW/i.test(v.lang)) ||
+          voices.find((v) => /zh[-_]HK/i.test(v.lang)) ||
+          voices.find((v) => /^zh/i.test(v.lang)) ||
+          null;
+      }
+      if ('speechSynthesis' in window) {
+        loadZhVoices();
+        window.speechSynthesis.onvoiceschanged = loadZhVoices;
+      }
+
+      function updateVoiceUI(speaking, statusText) {
+        state.isSpeaking = speaking;
+        const dot = document.getElementById('voice-dot');
+        const st = document.getElementById('voice-status');
+        const stopBtn = document.getElementById('btn-stop-speech');
+        if (dot) {
+          dot.classList.toggle('pulse-dot', speaking);
+          dot.classList.toggle('bg-emerald-400', speaking);
+          dot.classList.toggle('bg-cyan-400', !speaking && state.voiceEnabled);
+          dot.classList.toggle('bg-slate-500', !state.voiceEnabled);
+        }
+        if (st && statusText) st.textContent = statusText;
+        if (stopBtn) stopBtn.classList.toggle('hidden', !speaking);
+      }
+
+      function stopVoiceNarration() {
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+        updateVoiceUI(false, state.voiceEnabled ? '語音教學待機中' : '語音旁白已關閉');
+      }
+
+      function speakText(text, opts) {
+        if (!state.voiceEnabled || !text) return;
+        if (!('speechSynthesis' in window)) {
+          updateVoiceUI(false, '此瀏覽器不支援語音合成');
+          return;
+        }
+        const options = opts || {};
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = 'zh-TW';
+          if (preferredZhVoice) utter.voice = preferredZhVoice;
+          utter.rate = options.rate || 1.03;
+          utter.pitch = options.pitch || 1.0;
+          utter.volume = 1.0;
+
+          utter.onstart = () => {
+            updateVoiceUI(true, options.label || '語音教學播放中...');
+          };
+          utter.onend = () => {
+            updateVoiceUI(false, '語音播放完畢');
+            if (typeof options.onEnd === 'function') options.onEnd();
+          };
+          utter.onerror = () => {
+            updateVoiceUI(false, '語音教學待機中');
+            if (typeof options.onEnd === 'function') options.onEnd();
+          };
+          window.speechSynthesis.speak(utter);
+        } catch (e) {
+          if (typeof options.onEnd === 'function') options.onEnd();
+        }
+      }
+
+      function toggleVoice() {
+        state.voiceEnabled = !state.voiceEnabled;
+        const icon = document.getElementById('voice-icon');
+        const label = document.getElementById('voice-label');
+        if (icon) {
+          icon.setAttribute('data-lucide', state.voiceEnabled ? 'mic' : 'mic-off');
+          icon.classList.toggle('text-cyan-300', state.voiceEnabled);
+          icon.classList.toggle('text-slate-400', !state.voiceEnabled);
+        }
+        if (label) label.textContent = state.voiceEnabled ? '語音開' : '語音關';
+        if (window.lucide) window.lucide.createIcons();
+        if (!state.voiceEnabled) {
+          stopVoiceNarration();
+        } else {
+          updateVoiceUI(false, '語音教學已開啟');
+          speakText('語音教學已開啟，點擊任何 3D 元件、人物或原理按鈕，我都會為您語音解說。', { label: '語音提示' });
+        }
+      }
+
+      function speakCurrentTab() {
+        if (state.activeTab === 'role') {
+          speakText(
+            '交換器是運作於 OSI 第二層資料連結層的核心區域網路設備。與傳統集線器全埠廣播不同，交換器依據 MAC 位址表精準轉發資料訊框，讓每一個連接埠都擁有獨立碰撞網域並支援全雙工高速傳輸。',
+            { label: '講解：交換器角色定位' }
+          );
+        } else if (state.activeTab === 'structure') {
+          const p = PARTS_DATA.find((item) => item.id === state.selectedPartId) || PARTS_DATA[2];
+          speakText(`${p.name}。${p.desc}`, { label: `講解：${p.name}` });
+        } else if (state.activeTab === 'principle') {
+          const msg = document.getElementById('sim-explain').textContent;
+          speakText('交換器動作原理。' + msg, { label: '講解：動作原理' });
+        } else if (state.activeTab === 'quiz') {
+          const q = QUIZ_QUESTIONS[state.quizIndex];
+          speakText(`第 ${state.quizIndex + 1} 題。${q.q}`, { label: `朗讀第 ${state.quizIndex + 1} 題` });
+        }
+      }
+
+      // =========================================================================
+      // 3. THREE.JS SCENE, LIGHTING & CAMERA CONTROLLER
+      // =========================================================================
+      const container = document.getElementById('canvas-container');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x091120);
+      scene.fog = new THREE.FogExp2(0x091120, 0.022);
+
+      const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 120);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.18;
+      container.appendChild(renderer.domElement);
+
+      // Lighting setup (Studio + Architectural Lab)
+      const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.95);
+      hemiLight.position.set(0, 14, 0);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+      keyLight.position.set(8, 13, 9);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 35;
+      keyLight.shadow.camera.left = -12;
+      keyLight.shadow.camera.right = 12;
+      keyLight.shadow.camera.top = 12;
+      keyLight.shadow.camera.bottom = -12;
+      keyLight.shadow.bias = -0.0005;
+      scene.add(keyLight);
+
+      const cyanRimLight = new THREE.PointLight(0x38bdf8, 1.8, 22);
+      cyanRimLight.position.set(-7, 5.5, -5);
+      scene.add(cyanRimLight);
+
+      const warmFillLight = new THREE.PointLight(0xf59e0b, 0.9, 18);
+      warmFillLight.position.set(7, 4.5, 5);
+      scene.add(warmFillLight);
+
+      const pedestalGlow = new THREE.PointLight(0x22d3ee, 1.2, 8);
+      pedestalGlow.position.set(0, 1.2, 0);
+      scene.add(pedestalGlow);
+
+      // Custom Smooth Spherical Orbit + Touch Controller
+      const DEFAULT_CAM = { theta: 0.52, phi: 1.06, radius: 12.6, target: new THREE.Vector3(0, 1.9, 0) };
+      const camCtrl = {
+        theta: DEFAULT_CAM.theta,
+        phi: DEFAULT_CAM.phi,
+        radius: DEFAULT_CAM.radius,
+        target: DEFAULT_CAM.target.clone(),
+        goalTheta: DEFAULT_CAM.theta,
+        goalPhi: DEFAULT_CAM.phi,
+        goalRadius: DEFAULT_CAM.radius,
+        goalTarget: DEFAULT_CAM.target.clone(),
+        isDragging: false,
+        isPanning: false,
+        lastX: 0,
+        lastY: 0,
+        pinchDist: 0,
+        dragMoved: false
+      };
+
+      function focusCamera(theta, phi, radius, targetArr) {
+        camCtrl.goalTheta = theta;
+        camCtrl.goalPhi = Math.max(0.25, Math.min(Math.PI / 2 - 0.04, phi));
+        camCtrl.goalRadius = Math.max(3.6, Math.min(24, radius));
+        camCtrl.goalTarget.set(targetArr[0], targetArr[1], targetArr[2]);
+      }
+
+      function resetCameraToPanorama() {
+        focusCamera(DEFAULT_CAM.theta, DEFAULT_CAM.phi, DEFAULT_CAM.radius, [
+          DEFAULT_CAM.target.x,
+          DEFAULT_CAM.target.y,
+          DEFAULT_CAM.target.z
+        ]);
+        playSound('click');
+      }
+
+      function updateCameraTransform() {
+        const damp = 0.085;
+        camCtrl.theta += (camCtrl.goalTheta - camCtrl.theta) * damp;
+        camCtrl.phi += (camCtrl.goalPhi - camCtrl.phi) * damp;
+        camCtrl.radius += (camCtrl.goalRadius - camCtrl.radius) * damp;
+        camCtrl.target.lerp(camCtrl.goalTarget, damp);
+
+        const sinPhi = Math.sin(camCtrl.phi);
+        camera.position.set(
+          camCtrl.target.x + camCtrl.radius * sinPhi * Math.sin(camCtrl.theta),
+          camCtrl.target.y + camCtrl.radius * Math.cos(camCtrl.phi),
+          camCtrl.target.z + camCtrl.radius * sinPhi * Math.cos(camCtrl.theta)
+        );
+        camera.lookAt(camCtrl.target);
+      }
+
+      // Pointer & Touch Events
+      renderer.domElement.addEventListener('mousedown', (e) => {
+        initAudio();
+        camCtrl.isDragging = true;
+        camCtrl.isPanning = e.button === 2 || e.shiftKey;
+        camCtrl.lastX = e.clientX;
+        camCtrl.lastY = e.clientY;
+        camCtrl.dragMoved = false;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        updateHoverTooltip(e.clientX, e.clientY);
+        if (!camCtrl.isDragging) return;
+        const dx = e.clientX - camCtrl.lastX;
+        const dy = e.clientY - camCtrl.lastY;
+        if (Math.abs(dx) + Math.abs(dy) > 3) camCtrl.dragMoved = true;
+        camCtrl.lastX = e.clientX;
+        camCtrl.lastY = e.clientY;
+
+        if (camCtrl.isPanning) {
+          const panSpeed = camCtrl.goalRadius * 0.0014;
+          const right = new THREE.Vector3(Math.cos(camCtrl.theta), 0, -Math.sin(camCtrl.theta));
+          camCtrl.goalTarget.addScaledVector(right, -dx * panSpeed);
+          camCtrl.goalTarget.y = Math.max(0.5, Math.min(5.5, camCtrl.goalTarget.y + dy * panSpeed));
+        } else {
+          camCtrl.goalTheta -= dx * 0.0065;
+          camCtrl.goalPhi = Math.max(0.22, Math.min(Math.PI / 2 - 0.04, camCtrl.goalPhi - dy * 0.0065));
+        }
+      });
+
+      window.addEventListener('mouseup', (e) => {
+        if (camCtrl.isDragging && !camCtrl.dragMoved && e.target === renderer.domElement) {
+          handleSceneClick(e.clientX, e.clientY);
+        }
+        camCtrl.isDragging = false;
+        camCtrl.isPanning = false;
+      });
+
+      renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      renderer.domElement.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        initAudio();
+        camCtrl.goalRadius = Math.max(3.6, Math.min(24, camCtrl.goalRadius + e.deltaY * 0.01));
+      }, { passive: false });
+
+      // Mobile Touch: 1-finger rotate, 2-finger pinch zoom
+      let touchStartPos = { x: 0, y: 0 };
+      renderer.domElement.addEventListener('touchstart', (e) => {
+        initAudio();
+        if (e.touches.length === 1) {
+          camCtrl.isDragging = true;
+          camCtrl.dragMoved = false;
+          camCtrl.lastX = e.touches[0].clientX;
+          camCtrl.lastY = e.touches[0].clientY;
+          touchStartPos = { x: camCtrl.lastX, y: camCtrl.lastY };
+        } else if (e.touches.length === 2) {
+          camCtrl.isDragging = false;
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          camCtrl.pinchDist = Math.hypot(dx, dy);
+        }
+      }, { passive: false });
+
+      renderer.domElement.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        if (e.touches.length === 1 && camCtrl.isDragging) {
+          const x = e.touches[0].clientX;
+          const y = e.touches[0].clientY;
+          const dx = x - camCtrl.lastX;
+          const dy = y - camCtrl.lastY;
+          if (Math.hypot(x - touchStartPos.x, y - touchStartPos.y) > 8) camCtrl.dragMoved = true;
+          camCtrl.lastX = x;
+          camCtrl.lastY = y;
+          camCtrl.goalTheta -= dx * 0.008;
+          camCtrl.goalPhi = Math.max(0.22, Math.min(Math.PI / 2 - 0.04, camCtrl.goalPhi - dy * 0.008));
+        } else if (e.touches.length === 2) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          if (camCtrl.pinchDist > 0) {
+            const delta = camCtrl.pinchDist - dist;
+            camCtrl.goalRadius = Math.max(3.6, Math.min(24, camCtrl.goalRadius + delta * 0.035));
+          }
+          camCtrl.pinchDist = dist;
+        }
+      }, { passive: false });
+
+      renderer.domElement.addEventListener('touchend', (e) => {
+        if (e.touches.length === 0 && camCtrl.isDragging && !camCtrl.dragMoved) {
+          handleSceneClick(touchStartPos.x, touchStartPos.y);
+        }
+        camCtrl.isDragging = false;
+        camCtrl.pinchDist = 0;
+      });
+
+      // =========================================================================
+      // 4. REALISTIC DATA CENTER / ENGINEERING LAB ENVIRONMENT
+      // =========================================================================
+      const interactiveObjects = []; // { mesh, type, id, label, sub }
+      const rackLeds = [];
+
+      function registerInteractive(rootObj, type, id, label, sub) {
+        rootObj.traverse((child) => {
+          if (child.isMesh) {
+            child.userData.interactive = { type, id, label, sub };
+            interactiveObjects.push(child);
+          }
+        });
+      }
+
+      function buildLabArchitecture() {
+        // Raised Access Floor with Procedural Grid Canvas Texture
+        const floorCanvas = document.createElement('canvas');
+        floorCanvas.width = 512;
+        floorCanvas.height = 512;
+        const fctx = floorCanvas.getContext('2d');
+        fctx.fillStyle = '#131d31';
+        fctx.fillRect(0, 0, 512, 512);
+        fctx.strokeStyle = '#1e2f4d';
+        fctx.lineWidth = 4;
+        for (let i = 0; i <= 512; i += 64) {
+          fctx.beginPath(); fctx.moveTo(i, 0); fctx.lineTo(i, 512); fctx.stroke();
+          fctx.beginPath(); fctx.moveTo(0, i); fctx.lineTo(512, i); fctx.stroke();
+        }
+        // Subtle tile rivets
+        fctx.fillStyle = '#294066';
+        for (let x = 32; x < 512; x += 64) {
+          for (let y = 32; y < 512; y += 64) {
+            fctx.fillRect(x - 1, y - 1, 2, 2);
+          }
+        }
+        const floorTex = new THREE.CanvasTexture(floorCanvas);
+        floorTex.wrapS = THREE.RepeatWrapping;
+        floorTex.wrapT = THREE.RepeatWrapping;
+        floorTex.repeat.set(6, 6);
+
+        const floor = new THREE.Mesh(
+          new THREE.PlaneGeometry(32, 32),
+          new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.45, metalness: 0.25 })
+        );
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // Glowing Floor Cable Conduit Ring around central pedestal
+        const ringGeo = new THREE.RingGeometry(2.65, 2.78, 64);
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.55 });
+        const floorRing = new THREE.Mesh(ringGeo, ringMat);
+        floorRing.rotation.x = -Math.PI / 2;
+        floorRing.position.y = 0.015;
+        scene.add(floorRing);
+
+        // Back Architectural Wall & Glass Partition
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x0f1a2e, roughness: 0.7, metalness: 0.2 });
+        const backWall = new THREE.Mesh(new THREE.BoxGeometry(20, 7.5, 0.3), wallMat);
+        backWall.position.set(0, 3.75, -7.2);
+        backWall.receiveShadow = true;
+        scene.add(backWall);
+
+        // Structural Steel Columns
+        const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.65 });
+        [-8.5, -3.8, 3.8, 8.5].forEach((px) => {
+          const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.45, 7.5, 0.45), pillarMat);
+          pillar.position.set(px, 3.75, -6.9);
+          pillar.castShadow = true;
+          scene.add(pillar);
+        });
+
+        // Overhead Architectural Light Panels
+        const ceilingLightMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd });
+        [-4.5, 0, 4.5].forEach((lx) => {
+          const frame = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.12, 0.9), pillarMat);
+          frame.position.set(lx, 7.2, -0.5);
+          scene.add(frame);
+          const panel = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.75), ceilingLightMat);
+          panel.rotation.x = Math.PI / 2;
+          panel.position.set(lx, 7.13, -0.5);
+          scene.add(panel);
+        });
+
+        // Side Glass Walls (Left & Right)
+        const glassMat = new THREE.MeshPhysicalMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.12,
+          roughness: 0.1,
+          metalness: 0.1
+        });
+        [-9.2, 9.2].forEach((gx) => {
+          const glass = new THREE.Mesh(new THREE.BoxGeometry(0.1, 6.2, 13), glassMat);
+          glass.position.set(gx, 3.1, -0.5);
+          scene.add(glass);
+        });
+
+        // Central Illuminated Engineering Pedestal
+        const pedGroup = new THREE.Group();
+        const baseMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.9, 2.2, 0.35, 32),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.7 })
+        );
+        baseMesh.position.y = 0.175;
+        baseMesh.receiveShadow = true;
+        baseMesh.castShadow = true;
+        pedGroup.add(baseMesh);
+
+        const colMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.55, 0.75, 0.85, 24),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.8 })
+        );
+        colMesh.position.y = 0.75;
+        pedGroup.add(colMesh);
+
+        const holoRing = new THREE.Mesh(
+          new THREE.TorusGeometry(1.65, 0.03, 16, 64),
+          new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+        );
+        holoRing.rotation.x = Math.PI / 2;
+        holoRing.position.y = 0.38;
+        pedGroup.add(holoRing);
+        scene.add(pedGroup);
+
+        // Background Server Racks (42U Enterprise Cabinets)
+        function createServerRack(x, z, rotY) {
+          const rack = new THREE.Group();
+          const body = new THREE.Mesh(
+            new THREE.BoxGeometry(1.4, 3.8, 1.3),
+            new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.5, metalness: 0.65 })
+          );
+          body.position.y = 1.9;
+          body.castShadow = true;
+          body.receiveShadow = true;
+          rack.add(body);
+
+          // Server blades & blinking LEDs
+          for (let i = 0; i < 10; i++) {
+            const blade = new THREE.Mesh(
+              new THREE.BoxGeometry(1.24, 0.24, 0.06),
+              new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.4, metalness: 0.7 })
+            );
+            blade.position.set(0, 0.5 + i * 0.32, 0.66);
+            rack.add(blade);
+
+            for (let j = 0; j < 3; j++) {
+              const ledMat = new THREE.MeshBasicMaterial({ color: j === 0 ? 0x10b981 : 0x38bdf8 });
+              const led = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.03), ledMat);
+              led.position.set(-0.45 + j * 0.12, 0.5 + i * 0.32, 0.7);
+              rack.add(led);
+              rackLeds.push({ mat: ledMat, phase: Math.random() * Math.PI * 2, speed: 2 + Math.random() * 6 });
+            }
+          }
+          rack.position.set(x, 0, z);
+          rack.rotation.y = rotY;
+          scene.add(rack);
+        }
+
+        createServerRack(-7.2, -5.4, 0.25);
+        createServerRack(-5.4, -5.8, 0.1);
+        createServerRack(5.4, -5.8, -0.1);
+        createServerRack(7.2, -5.4, -0.25);
+      }
+
+      // =========================================================================
+      // 5. LIVE 3D MONITORS & DASHBOARDS (DYNAMIC CANVAS TEXTURES)
+      // =========================================================================
+      const dynamicDisplays = {};
+
+      function createMonitor(width, height, pos, rotY, canvasW, canvasH, title, interactiveId) {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvasW;
+        canvas.height = canvasH;
+        const ctx = canvas.getContext('2d');
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.minFilter = THREE.LinearFilter;
+
+        const group = new THREE.Group();
+        const bezel = new THREE.Mesh(
+          new THREE.BoxGeometry(width + 0.18, height + 0.18, 0.14),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.8 })
+        );
+        bezel.castShadow = true;
+        group.add(bezel);
+
+        const screen = new THREE.Mesh(
+          new THREE.PlaneGeometry(width, height),
+          new THREE.MeshBasicMaterial({ map: tex })
+        );
+        screen.position.z = 0.08;
+        group.add(screen);
+
+        // Stand if lower than wall
+        if (pos[1] < 3.0) {
+          const stand = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.07, 0.09, pos[1] - height / 2, 12),
+            new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.3 })
+          );
+          stand.position.y = -(height / 2 + (pos[1] - height / 2) / 2);
+          group.add(stand);
+
+          const foot = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.45, 0.5, 0.08, 20),
+            new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.4 })
+          );
+          foot.position.y = -pos[1] + 0.04;
+          group.add(foot);
+        }
+
+        group.position.set(pos[0], pos[1], pos[2]);
+        group.rotation.y = rotY;
+        scene.add(group);
+
+        if (interactiveId) {
+          registerInteractive(group, 'display', interactiveId, title, '點擊檢視即時數據');
+        }
+        return { canvas, ctx, tex, group };
+      }
+
+      function initDynamicDisplays() {
+        // 1. Giant Wall-Mounted NOC Screen
+        dynamicDisplays.noc = createMonitor(6.8, 3.0, [0, 4.35, -6.95], 0, 1024, 460, 'NOC 網路戰情主螢幕', 'noc');
+        // 2. Left Rolling Monitor: Live MAC / CAM Table
+        dynamicDisplays.cam = createMonitor(2.4, 1.55, [-5.5, 2.0, -3.2], 0.52, 512, 340, 'MAC 位址表即時顯示器', 'cam');
+        // 3. Right Rolling Monitor: Thermal & Fan Telemetry
+        dynamicDisplays.thermal = createMonitor(2.4, 1.55, [5.5, 2.0, -3.2], -0.52, 512, 340, '溫控與風扇遙測顯示器', 'thermal');
+      }
+
+      function redrawDynamicDisplays(time) {
+        // 1. NOC Display
+        const noc = dynamicDisplays.noc;
+        if (noc) {
+          const c = noc.ctx;
+          c.fillStyle = '#071120';
+          c.fillRect(0, 0, 1024, 460);
+          // Header bar
+          c.fillStyle = '#0e223d';
+          c.fillRect(0, 0, 1024, 54);
+          c.fillStyle = '#38bdf8';
+          c.font = 'bold 24px sans-serif';
+          c.fillText('NOC 企業交換器即時監控中心  |  CORE-SW-24P', 24, 35);
+          c.fillStyle = state.simMode === 'hub' ? '#fb7185' : '#34d399';
+          c.font = 'bold 20px monospace';
+          c.fillText(state.simMode === 'hub' ? '● HUB 碰撞警告' : '● L2 WIRE-SPEED OK', 760, 35);
+
+          // Left panel: Live Throughput Chart
+          c.strokeStyle = '#1e3a5f';
+          c.lineWidth = 2;
+          c.strokeRect(24, 74, 540, 210);
+          c.fillStyle = '#94a3b8';
+          c.font = '16px sans-serif';
+          c.fillText('背板即時吞吐量 (Gbps)', 38, 100);
+          c.fillStyle = '#22d3ee';
+          c.font = 'bold 34px monospace';
+          c.fillText(state.telemetry.throughput.toFixed(1) + ' Gbps', 360, 106);
+
+          const hist = state.telemetry.history;
+          c.beginPath();
+          for (let i = 0; i < hist.length; i++) {
+            const x = 40 + (i / (hist.length - 1)) * 508;
+            const y = 266 - (hist[i] / 28) * 135;
+            if (i === 0) c.moveTo(x, y);
+            else c.lineTo(x, y);
+          }
+          c.strokeStyle = '#38bdf8';
+          c.lineWidth = 4;
+          c.stroke();
+
+          // Right panel: 24-Port Live Matrix
+          c.strokeStyle = '#1e3a5f';
+          c.strokeRect(584, 74, 416, 210);
+          c.fillStyle = '#94a3b8';
+          c.font = '16px sans-serif';
+          c.fillText('24 埠即時活動矩陣 (RJ45 PoE+)', 600, 100);
+          for (let p = 0; p < 24; p++) {
+            const col = p % 8;
+            const row = Math.floor(p / 8);
+            const px = 602 + col * 48;
+            const py = 120 + row * 50;
+            const active = [0, 4, 11, 17].includes(p) || Math.sin(time * 3 + p) > 0.35;
+            c.fillStyle = p === 17 ? '#f59e0b' : active ? '#10b981' : '#1e293b';
+            c.fillRect(px, py, 36, 34);
+            c.fillStyle = '#0f172a';
+            c.font = 'bold 14px monospace';
+            c.fillText(String(p + 1).padStart(2, '0'), px + 8, py + 22);
+          }
+
+          // Bottom metrics strip
+          const cards = [
+            ['轉發延遲', state.telemetry.latency.toFixed(1) + ' µs', '#34d399'],
+            ['ASIC 核心溫度', state.telemetry.temp.toFixed(1) + ' °C', '#fbbf24'],
+            ['風扇轉速', Math.round(state.telemetry.rpm) + ' RPM', '#a78bfa'],
+            ['CAM 已學習筆數', state.camTable.length + ' / 16384', '#38bdf8']
+          ];
+          cards.forEach((item, idx) => {
+            const bx = 24 + idx * 248;
+            c.fillStyle = '#0d1b30';
+            c.fillRect(bx, 304, 232, 130);
+            c.strokeStyle = '#1e3a5f';
+            c.strokeRect(bx, 304, 232, 130);
+            c.fillStyle = '#94a3b8';
+            c.font = '18px sans-serif';
+            c.fillText(item[0], bx + 18, 342);
+            c.fillStyle = item[2];
+            c.font = 'bold 32px monospace';
+            c.fillText(item[1], bx + 18, 398);
+          });
+          noc.tex.needsUpdate = true;
+        }
+
+        // 2. CAM / MAC Table Monitor
+        const cam = dynamicDisplays.cam;
+        if (cam) {
+          const c = cam.ctx;
+          c.fillStyle = '#071324';
+          c.fillRect(0, 0, 512, 340);
+          c.fillStyle = '#0f294a';
+          c.fillRect(0, 0, 512, 46);
+          c.fillStyle = '#38bdf8';
+          c.font = 'bold 20px sans-serif';
+          c.fillText('CAM 位址轉發表 (MAC Table)', 16, 30);
+
+          c.fillStyle = '#94a3b8';
+          c.font = 'bold 15px monospace';
+          c.fillText('MAC ADDRESS        PORT  VLAN  AGE', 16, 78);
+          c.strokeStyle = '#1e3a5f';
+          c.beginPath(); c.moveTo(14, 88); c.lineTo(498, 88); c.stroke();
+
+          if (state.camTable.length === 0) {
+            c.fillStyle = '#fbbf24';
+            c.font = '18px sans-serif';
+            c.fillText('表單已清空，等待訊框學習中...', 90, 180);
+          } else {
+            state.camTable.forEach((row, i) => {
+              const y = 122 + i * 48;
+              c.fillStyle = i % 2 === 0 ? '#0d1e36' : '#091629';
+              c.fillRect(14, y - 24, 484, 38);
+              c.fillStyle = row.vlan === 20 ? '#fbbf24' : '#34d399';
+              c.font = 'bold 16px monospace';
+              c.fillText(`${row.mac}   P${String(row.port).padStart(2, '0')}   V${row.vlan}   ${row.age}s`, 20, y);
+            });
+          }
+          cam.tex.needsUpdate = true;
+        }
+
+        // 3. Thermal & Fan Monitor
+        const th = dynamicDisplays.thermal;
+        if (th) {
+          const c = th.ctx;
+          c.fillStyle = '#091120';
+          c.fillRect(0, 0, 512, 340);
+          c.fillStyle = '#25193f';
+          c.fillRect(0, 0, 512, 46);
+          c.fillStyle = '#c084fc';
+          c.font = 'bold 20px sans-serif';
+          c.fillText('熱像監控與 PWM 風扇遙測', 16, 30);
+
+          // Temperature bar
+          c.fillStyle = '#cbd5e1';
+          c.font = '16px sans-serif';
+          c.fillText('ASIC 晶片溫度：' + state.telemetry.temp.toFixed(1) + ' °C', 20, 86);
+          c.fillStyle = '#1e293b';
+          c.fillRect(20, 100, 472, 24);
+          const tempRatio = Math.min(1, (state.telemetry.temp - 20) / 60);
+          c.fillStyle = tempRatio > 0.65 ? '#f43f5e' : '#f59e0b';
+          c.fillRect(20, 100, 472 * tempRatio, 24);
+
+          // 3 Fans RPM
+          [1, 2, 3].forEach((f, idx) => {
+            const y = 165 + idx * 52;
+            const rpm = Math.round(state.telemetry.rpm + Math.sin(time * 2 + f) * 85);
+            c.fillStyle = '#94a3b8';
+            c.font = '15px monospace';
+            c.fillText(`FAN-0${f}  ${rpm} RPM`, 20, y);
+            c.fillStyle = '#1e293b';
+            c.fillRect(190, y - 14, 302, 18);
+            c.fillStyle = '#38bdf8';
+            c.fillRect(190, y - 14, 302 * Math.min(1, rpm / 8500), 18);
+          });
+          th.tex.needsUpdate = true;
+        }
+      }
+
+      // =========================================================================
+      // 6. 3D EXPLODED NETWORK SWITCH MODEL (8 DETAILED ASSEMBLIES)
+      // =========================================================================
+      const switchRoot = new THREE.Group();
+      switchRoot.position.set(0, 1.95, 0);
+      scene.add(switchRoot);
+
+      const switchParts = {}; // id -> { group, basePos, offsetVec, materials }
+      const portWorldPositions = []; // 24 RJ45 front port anchors
+      const portLedMats = [];
+      const fanBlades = [];
+      const explodeGuideLines = [];
+      let asicCoreGlowMat;
+
+      function buildSwitchModel() {
+        const W = 4.4, H = 0.66, D = 2.5;
+
+        const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.82 });
+        const brushedSteelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.38, metalness: 0.78 });
+        const pcbMat = new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.45, metalness: 0.25 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.92 });
+        const siliconMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.5 });
+        const aluminumMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.88 });
+        const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.32, metalness: 0.88 });
+
+        function registerPart(partDef, group) {
+          switchRoot.add(group);
+          const mats = [];
+          group.traverse((c) => {
+            if (c.isMesh && c.material) {
+              c.castShadow = true;
+              c.receiveShadow = true;
+              if (c.material.emissive) mats.push(c.material);
+            }
+          });
+          switchParts[partDef.id] = {
+            def: partDef,
+            group,
+            offsetVec: new THREE.Vector3(...partDef.offset),
+            mats
+          };
+          registerInteractive(group, 'part', partDef.id, partDef.name, partDef.en);
+
+          // Explode dashed alignment guide line
+          if (partDef.offset[0] !== 0 || partDef.offset[1] !== 0 || partDef.offset[2] !== 0) {
+            const lineGeo = new THREE.BufferGeometry().setFromPoints([
+              new THREE.Vector3(0, 0, 0),
+              new THREE.Vector3(...partDef.offset)
+            ]);
+            const lineMat = new THREE.LineDashedMaterial({
+              color: 0x38bdf8,
+              dashSize: 0.12,
+              gapSize: 0.08,
+              transparent: true,
+              opacity: 0.45
+            });
+            const line = new THREE.Line(lineGeo, lineMat);
+            line.computeLineDistances();
+            switchRoot.add(line);
+            explodeGuideLines.push({ line, offset: new THREE.Vector3(...partDef.offset) });
+          }
+        }
+
+        // --- PART 1: Top Cover ---
+        const topGroup = new THREE.Group();
+        const topPlate = new THREE.Mesh(new THREE.BoxGeometry(W, 0.07, D), darkMetalMat.clone());
+        topPlate.position.y = H / 2;
+        topGroup.add(topPlate);
+        // Side lips
+        [-W / 2 + 0.04, W / 2 - 0.04].forEach((sx) => {
+          const lip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, D - 0.04), brushedSteelMat.clone());
+          lip.position.set(sx, H / 2 - 0.12, 0);
+          topGroup.add(lip);
+        });
+        // Brand stripe & vent louvers
+        const stripe = new THREE.Mesh(
+          new THREE.BoxGeometry(W - 0.4, 0.015, 0.12),
+          new THREE.MeshBasicMaterial({ color: 0x0ea5e9 })
+        );
+        stripe.position.set(0, H / 2 + 0.04, D / 2 - 0.26);
+        topGroup.add(stripe);
+        for (let v = -1.4; v <= 1.4; v += 0.28) {
+          const vent = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.65), siliconMat);
+          vent.position.set(v, H / 2 + 0.036, -0.35);
+          topGroup.add(vent);
+        }
+        registerPart(PARTS_DATA[0], topGroup);
+
+        // --- PART 2: Front Panel (24x RJ45 + 4x SFP+ + LEDs) ---
+        const frontGroup = new THREE.Group();
+        const fPlate = new THREE.Mesh(new THREE.BoxGeometry(W, H - 0.04, 0.1), brushedSteelMat.clone());
+        fPlate.position.set(0, 0, D / 2);
+        frontGroup.add(fPlate);
+
+        // Status LEDs on far left
+        ['PWR', 'SYS', 'PoE'].forEach((_, idx) => {
+          const led = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.025, 0.025, 0.04, 12),
+            new THREE.MeshBasicMaterial({ color: idx === 0 ? 0x10b981 : idx === 1 ? 0x38bdf8 : 0xf59e0b })
+          );
+          led.rotation.x = Math.PI / 2;
+          led.position.set(-W / 2 + 0.22, 0.14 - idx * 0.13, D / 2 + 0.06);
+          frontGroup.add(led);
+        });
+
+        // 24x RJ45 Ports (2 rows of 12, grouped in blocks of 4)
+        for (let i = 0; i < 24; i++) {
+          const col = Math.floor(i / 2);
+          const row = i % 2; // 0 top, 1 bottom
+          const blockGap = Math.floor(col / 4) * 0.12;
+          const px = -1.62 + col * 0.21 + blockGap;
+          const py = row === 0 ? 0.11 : -0.11;
+          const pz = D / 2 + 0.06;
+
+          const cage = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.14), aluminumMat);
+          cage.position.set(px, py, pz - 0.03);
+          frontGroup.add(cage);
+
+          const hole = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.04), siliconMat);
+          hole.position.set(px, py, pz + 0.035);
+          frontGroup.add(hole);
+
+          // Port Activity LED
+          const isSpecial = [0, 4, 11, 17].includes(i);
+          const ledMat = new THREE.MeshBasicMaterial({ color: i === 17 ? 0xfbbf24 : isSpecial ? 0x10b981 : 0x1e3a5f });
+          const pLed = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.025, 0.02), ledMat);
+          pLed.position.set(px - 0.045, py + (row === 0 ? 0.09 : -0.09), pz + 0.04);
+          frontGroup.add(pLed);
+          portLedMats.push({ mat: ledMat, portIdx: i, active: isSpecial });
+
+          // Store local port position relative to frontGroup
+          portWorldPositions[i] = new THREE.Vector3(px, py, pz + 0.06);
+        }
+
+        // 4x 10G SFP+ Fiber Uplink Cages on right
+        for (let s = 0; s < 4; s++) {
+          const sx = 1.38 + (s % 2) * 0.28;
+          const sy = s < 2 ? 0.11 : -0.11;
+          const sfp = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.14, 0.2), aluminumMat);
+          sfp.position.set(sx, sy, D / 2 + 0.03);
+          frontGroup.add(sfp);
+          const glow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.03), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+          glow.position.set(sx, sy, D / 2 + 0.13);
+          frontGroup.add(glow);
+        }
+        registerPart(PARTS_DATA[1], frontGroup);
+
+        // --- PART 3: Switching ASIC & Heatsink ---
+        const asicGroup = new THREE.Group();
+        const substrate = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.06, 0.92), pcbMat.clone());
+        substrate.position.set(0, -0.02, 0.05);
+        asicGroup.add(substrate);
+
+        asicCoreGlowMat = new THREE.MeshStandardMaterial({
+          color: 0x0ea5e9,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.75,
+          roughness: 0.2,
+          metalness: 0.8
+        });
+        const asicDie = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.08, 0.58), asicCoreGlowMat);
+        asicDie.position.set(0, 0.04, 0.05);
+        asicGroup.add(asicDie);
+
+        // Finned Aluminum Heatsink above ASIC
+        const hsBase = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.05, 0.95), aluminumMat.clone());
+        hsBase.position.set(0, 0.12, 0.05);
+        asicGroup.add(hsBase);
+        for (let f = -0.4; f <= 0.41; f += 0.1) {
+          const fin = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.2, 0.92), aluminumMat.clone());
+          fin.position.set(f, 0.24, 0.05);
+          asicGroup.add(fin);
+        }
+        registerPart(PARTS_DATA[2], asicGroup);
+
+        // --- PART 4: Control CPU, RAM & CAM Memory ---
+        const cpuGroup = new THREE.Group();
+        const cpuChip = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.07, 0.46), siliconMat.clone());
+        cpuChip.position.set(-1.35, -0.02, -0.3);
+        cpuGroup.add(cpuChip);
+        const cpuCap = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.02, 0.32), aluminumMat.clone());
+        cpuCap.position.set(-1.35, 0.025, -0.3);
+        cpuGroup.add(cpuCap);
+
+        // RAM & CAM chips (glowing purple/cyan markers)
+        const camMat = new THREE.MeshStandardMaterial({
+          color: 0x312e81,
+          emissive: 0x6366f1,
+          emissiveIntensity: 0.45,
+          roughness: 0.3,
+          metalness: 0.5
+        });
+        [-0.78, -0.46].forEach((cz) => {
+          const ram = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.06, 0.22), camMat.clone());
+          ram.position.set(-1.35, -0.02, cz + 0.9);
+          cpuGroup.add(ram);
+        });
+        registerPart(PARTS_DATA[3], cpuGroup);
+
+        // --- PART 5: Main PCB & PHY Transceivers ---
+        const pcbGroup = new THREE.Group();
+        const board = new THREE.Mesh(new THREE.BoxGeometry(W - 0.24, 0.06, D - 0.28), pcbMat.clone());
+        board.position.set(0, -0.14, 0);
+        pcbGroup.add(board);
+
+        // 6x Gigabit PHY chips lined near front
+        for (let p = 0; p < 6; p++) {
+          const phy = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.32), siliconMat.clone());
+          phy.position.set(-1.45 + p * 0.52, -0.09, 0.72);
+          pcbGroup.add(phy);
+        }
+        // Copper Bus Traces connecting PHY -> ASIC
+        for (let t = -1.2; t <= 1.2; t += 0.3) {
+          const trace = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.012, 0.7), goldMat);
+          trace.position.set(t, -0.105, 0.45);
+          pcbGroup.add(trace);
+        }
+        // Electrolytic Capacitors
+        for (let c = 0; c < 8; c++) {
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.18, 12), aluminumMat);
+          cap.position.set(-0.9 + c * 0.24, -0.02, -0.78);
+          pcbGroup.add(cap);
+        }
+        registerPart(PARTS_DATA[4], pcbGroup);
+
+        // --- PART 6: Redundant PSU & PoE+ Power Module ---
+        const psuGroup = new THREE.Group();
+        const psuBox = new THREE.Mesh(
+          new THREE.BoxGeometry(1.15, 0.36, 1.45),
+          new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.75 })
+        );
+        psuBox.position.set(1.45, 0.05, -0.35);
+        psuGroup.add(psuBox);
+        // Visible copper transformer coils on top cutaway
+        [-0.55, -0.15].forEach((tz) => {
+          const coil = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.055, 12, 20), copperMat);
+          coil.rotation.x = Math.PI / 2;
+          coil.position.set(1.45, 0.24, tz);
+          psuGroup.add(coil);
+        });
+        const poeBadge = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, 0.16), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+        poeBadge.position.set(1.45, 0.24, 0.15);
+        psuGroup.add(poeBadge);
+        registerPart(PARTS_DATA[5], psuGroup);
+
+        // --- PART 7: 3x Active PWM Cooling Fans ---
+        const fanGroup = new THREE.Group();
+        [-1.1, 0, 1.1].forEach((fx) => {
+          const housing = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.48, 0.22), darkMetalMat.clone());
+          housing.position.set(fx, 0.02, -D / 2 + 0.14);
+          fanGroup.add(housing);
+
+          const hub = new THREE.Group();
+          hub.position.set(fx, 0.02, -D / 2 + 0.02);
+          const centerCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.08, 12), aluminumMat);
+          centerCyl.rotation.x = Math.PI / 2;
+          hub.add(centerCyl);
+
+          for (let b = 0; b < 5; b++) {
+            const blade = new THREE.Mesh(
+              new THREE.BoxGeometry(0.07, 0.19, 0.02),
+              new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3, metalness: 0.4 })
+            );
+            const ang = (b / 5) * Math.PI * 2;
+            blade.position.set(Math.cos(ang) * 0.11, Math.sin(ang) * 0.11, 0);
+            blade.rotation.z = ang + 0.4;
+            blade.rotation.y = 0.35;
+            hub.add(blade);
+          }
+          fanGroup.add(hub);
+          fanBlades.push(hub);
+        });
+        registerPart(PARTS_DATA[6], fanGroup);
+
+        // --- PART 8: Bottom Chassis & Rack Mount Ears ---
+        const botGroup = new THREE.Group();
+        const botPlate = new THREE.Mesh(new THREE.BoxGeometry(W, 0.07, D), darkMetalMat.clone());
+        botPlate.position.y = -H / 2 + 0.03;
+        botGroup.add(botPlate);
+        // 19-inch Rack Mount Ears
+        [-W / 2 - 0.16, W / 2 + 0.16].forEach((ex) => {
+          const ear = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.48, 0.07), aluminumMat.clone());
+          ear.position.set(ex, 0, D / 2 - 0.12);
+          botGroup.add(ear);
+        });
+        registerPart(PARTS_DATA[7], botGroup);
+      }
+
+      // =========================================================================
+      // 7. CONNECTED END DEVICES & CURVED NETWORK CABLES
+      // =========================================================================
+      const cableCurves = {}; // deviceId -> CatmullRomCurve3
+
+      function buildConnectedDevices() {
+        const deskMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.4 });
+        const pcBodyMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.6 });
+
+        END_DEVICES.forEach((dev) => {
+          const grp = new THREE.Group();
+          grp.position.set(dev.pos[0], 0, dev.pos[2]);
+
+          // Small Lab Table / Stand
+          const table = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.08, 1.0), deskMat);
+          table.position.y = 0.85;
+          table.castShadow = true;
+          table.receiveShadow = true;
+          grp.add(table);
+
+          [[-0.55, -0.4], [0.55, -0.4], [-0.55, 0.4], [0.55, 0.4]].forEach(([lx, lz]) => {
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.85, 8), pcBodyMat);
+            leg.position.set(lx, 0.425, lz);
+            grp.add(leg);
+          });
+
+          if (dev.id === 'srvC') {
+            // Mini Tower Server
+            const tower = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.95, 0.7), pcBodyMat);
+            tower.position.y = 1.36;
+            tower.castShadow = true;
+            grp.add(tower);
+            const strip = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.04), new THREE.MeshBasicMaterial({ color: dev.color }));
+            strip.position.set(0, 1.65, 0.36);
+            grp.add(strip);
+          } else {
+            // Desktop Monitor + PC
+            const mon = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.52, 0.06), pcBodyMat);
+            mon.position.set(0, 1.24, -0.15);
+            grp.add(mon);
+            const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.43), new THREE.MeshBasicMaterial({ color: dev.color }));
+            scr.position.set(0, 1.24, -0.115);
+            grp.add(scr);
+            const kb = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.03, 0.2), pcBodyMat);
+            kb.position.set(0, 0.91, 0.22);
+            grp.add(kb);
+          }
+
+          // Floating Label Sprite above Device
+          const lblCanvas = document.createElement('canvas');
+          lblCanvas.width = 256;
+          lblCanvas.height = 84;
+          const lctx = lblCanvas.getContext('2d');
+          lctx.fillStyle = 'rgba(11, 18, 32, 0.85)';
+          lctx.fillRect(4, 4, 248, 76);
+          lctx.strokeStyle = '#' + dev.color.toString(16).padStart(6, '0');
+          lctx.lineWidth = 4;
+          lctx.strokeRect(4, 4, 248, 76);
+          lctx.fillStyle = '#ffffff';
+          lctx.font = 'bold 22px sans-serif';
+          lctx.fillText(dev.name, 16, 36);
+          lctx.fillStyle = '#94a3b8';
+          lctx.font = '16px monospace';
+          lctx.fillText(`Port ${dev.port} | VLAN ${dev.vlan}`, 16, 64);
+
+          const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(lblCanvas) }));
+          sprite.scale.set(1.9, 0.62, 1);
+          sprite.position.set(0, 2.15, 0);
+          grp.add(sprite);
+
+          // Rotate slightly to face center
+          grp.rotation.y = Math.atan2(-dev.pos[0], -dev.pos[2]) * 0.4;
+          scene.add(grp);
+          registerInteractive(grp, 'device', dev.id, dev.name, `Port ${dev.port} · VLAN ${dev.vlan}`);
+
+          // Curved 3D Ethernet Cable from Device to Switch Front Port
+          const portAnchor = portWorldPositions[dev.portIdx].clone().add(switchRoot.position);
+          const startPos = new THREE.Vector3(dev.pos[0], 0.92, dev.pos[2]);
+          const mid1 = new THREE.Vector3(dev.pos[0] * 0.62, 0.32, dev.pos[2] * 0.72 + 1.1);
+          const mid2 = new THREE.Vector3(portAnchor.x * 1.1, 0.72, portAnchor.z + 1.15);
+
+          const curve = new THREE.CatmullRomCurve3([startPos, mid1, mid2, portAnchor]);
+          cableCurves[dev.id] = curve;
+
+          const tube = new THREE.Mesh(
+            new THREE.TubeGeometry(curve, 36, 0.028, 8, false),
+            new THREE.MeshStandardMaterial({
+              color: dev.color,
+              emissive: dev.color,
+              emissiveIntensity: 0.25,
+              roughness: 0.35
+            })
+          );
+          scene.add(tube);
+        });
+      }
+
+      // =========================================================================
+      // 8. INTERACTIVE 3D CHARACTERS & MOVING INSPECTION ROVER
+      // =========================================================================
+      const animatedActors = { architect: null, technician: null, rover: null };
+
+      function createCharacter(opts) {
+        const group = new THREE.Group();
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.6 });
+        const shirtMat = new THREE.MeshStandardMaterial({ color: opts.shirtColor, roughness: 0.55 });
+        const pantsMat = new THREE.MeshStandardMaterial({ color: opts.pantsColor, roughness: 0.65 });
+        const hairMat = new THREE.MeshStandardMaterial({ color: 0x1e1b18, roughness: 0.7 });
+
+        // Legs
+        const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.78, 0.18), pantsMat);
+        leftLeg.position.set(-0.12, 0.39, 0);
+        leftLeg.castShadow = true;
+        group.add(leftLeg);
+
+        const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.78, 0.18), pantsMat);
+        rightLeg.position.set(0.12, 0.39, 0);
+        rightLeg.castShadow = true;
+        group.add(rightLeg);
+
+        // Torso
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.26), shirtMat);
+        torso.position.set(0, 1.09, 0);
+        torso.castShadow = true;
+        group.add(torso);
+
+        // ID Badge on chest
+        const badge = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, 0.02), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+        badge.position.set(0.11, 1.18, 0.14);
+        group.add(badge);
+
+        // Arms
+        const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.56, 0.14), shirtMat);
+        leftArm.position.set(-0.32, 1.08, 0);
+        leftArm.castShadow = true;
+        group.add(leftArm);
+
+        const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.56, 0.14), shirtMat);
+        rightArm.position.set(0.32, 1.08, 0);
+        rightArm.castShadow = true;
+        group.add(rightArm);
+
+        // Tablet held by character
+        if (opts.hasTablet) {
+          const tablet = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.03), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+          tablet.position.set(0, -0.22, 0.18);
+          tablet.rotation.x = -0.5;
+          rightArm.add(tablet);
+          rightArm.rotation.x = -0.7;
+        }
+
+        // Head & Hair
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.32), skinMat);
+        head.position.set(0, 1.6, 0);
+        head.castShadow = true;
+        group.add(head);
+
+        const hair = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.35), hairMat);
+        hair.position.set(0, 1.75, -0.01);
+        group.add(hair);
+
+        if (opts.glasses) {
+          const glMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+          [-0.07, 0.07].forEach((gx) => {
+            const lens = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.02), glMat);
+            lens.position.set(gx, 1.62, 0.17);
+            group.add(lens);
+          });
+        }
+
+        group.position.set(...opts.pos);
+        scene.add(group);
+        registerInteractive(group, 'character', opts.id, opts.name, opts.role);
+        return { group, leftLeg, rightLeg, leftArm, rightArm, head, waveTimer: 0 };
+      }
+
+      function buildActors() {
+        // 1. Network Architect 林工程師
+        animatedActors.architect = createCharacter({
+          id: 'architect',
+          name: '林工程師',
+          role: '網路架構師 (點擊對話)',
+          shirtColor: 0x0284c7,
+          pantsColor: 0x1e293b,
+          glasses: true,
+          hasTablet: true,
+          pos: [-3.3, 0, 3.3]
+        });
+        animatedActors.architect.group.rotation.y = 0.7;
+
+        // 2. Data Center Technician 陳技師 (Patrolling)
+        animatedActors.technician = createCharacter({
+          id: 'technician',
+          name: '陳技師',
+          role: '機房維運巡檢員 (點擊互動)',
+          shirtColor: 0xf59e0b,
+          pantsColor: 0x0f172a,
+          glasses: false,
+          hasTablet: true,
+          pos: [3.6, 0, -4.2]
+        });
+
+        // 3. Autonomous Thermal Inspection Rover
+        const rover = new THREE.Group();
+        const rBody = new THREE.Mesh(
+          new THREE.BoxGeometry(0.75, 0.34, 0.95),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3, metalness: 0.6 })
+        );
+        rBody.position.y = 0.28;
+        rBody.castShadow = true;
+        rover.add(rBody);
+
+        const rTop = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.18, 0.22, 0.18, 16),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.8 })
+        );
+        rTop.position.y = 0.54;
+        rover.add(rTop);
+
+        const lidarRing = new THREE.Mesh(
+          new THREE.TorusGeometry(0.16, 0.025, 10, 24),
+          new THREE.MeshBasicMaterial({ color: 0x10b981 })
+        );
+        lidarRing.rotation.x = Math.PI / 2;
+        lidarRing.position.y = 0.56;
+        rover.add(lidarRing);
+
+        // Sweeping thermal laser cone
+        const scanBeam = new THREE.Mesh(
+          new THREE.ConeGeometry(0.45, 1.4, 16, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.2, side: THREE.DoubleSide })
+        );
+        scanBeam.rotation.x = -Math.PI / 2;
+        scanBeam.position.set(0, 0.45, 0.9);
+        rover.add(scanBeam);
+
+        rover.position.set(6.2, 0, 2.2);
+        scene.add(rover);
+        registerInteractive(rover, 'rover', 'rover', '熱像巡檢機器人 R-01', '點擊查看紅外線熱掃描');
+        animatedActors.rover = { group: rover, lidarRing, scanBeam, t: 0 };
+      }
+
+      // =========================================================================
+      // 9. ANIMATED 3D PACKET / FRAME SWITCHING SIMULATOR
+      // =========================================================================
+      const activePackets = []; // { mesh, curve, t, speed, reverse, onComplete, color }
+
+      function spawnPacketOnCurve(deviceId, reverse, colorHex, onComplete) {
+        const curve = cableCurves[deviceId];
+        if (!curve) return;
+        const geo = new THREE.OctahedronGeometry(0.12, 0);
+        const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+        const mesh = new THREE.Mesh(geo, mat);
+        const halo = new THREE.Mesh(
+          new THREE.SphereGeometry(0.19, 12, 12),
+          new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.35 })
+        );
+        mesh.add(halo);
+        scene.add(mesh);
+
+        activePackets.push({
+          mesh,
+          curve,
+          t: reverse ? 1 : 0,
+          speed: 0.62,
+          reverse,
+          onComplete
+        });
+      }
+
+      function pulseAsicCore(colorHex) {
+        if (!asicCoreGlowMat) return;
+        asicCoreGlowMat.emissive.setHex(colorHex);
+        asicCoreGlowMat.emissiveIntensity = 2.4;
+        setTimeout(() => {
+          if (asicCoreGlowMat) {
+            asicCoreGlowMat.emissive.setHex(0x0284c7);
+            asicCoreGlowMat.emissiveIntensity = 0.75;
+          }
+        }, 550);
+      }
+
+      function runSimulation(mode) {
+        state.simMode = mode;
+        const explainEl = document.getElementById('sim-explain');
+        const badgeEl = document.getElementById('sim-status-badge');
+        const hudTag = document.getElementById('hud-mode-tag');
+
+        if (mode === 'learn') {
+          playSound('packet');
+          badgeEl.textContent = 'MAC 學習中';
+          hudTag.textContent = 'MAC 學習';
+          explainEl.textContent = 'PC-B (Port 5, VLAN 10) 送出乙太網路訊框，交換器讀取來源 MAC 00:1A:2B:3C:4D:02 並立即寫入 CAM 位址表！';
+          speakText('MAC 位址學習演示。PC-B 從第五埠送出乙太網路訊框，交換器自動讀取來源 MAC 位址，並寫入內部的 CAM 位址表。', { label: '講解：MAC 位址學習' });
+          spawnPacketOnCurve('pcB', false, 0x22d3ee, () => {
+            pulseAsicCore(0x22d3ee);
+            playSound('select');
+            if (!state.camTable.some((r) => r.port === 5)) {
+              state.camTable.push({ dev: 'PC-B 設計工作站', mac: '00:1A:2B:3C:4D:02', port: 5, vlan: 10, age: 300 });
+              renderCamTable();
+            }
+            spawnPacketOnCurve('pcA', true, 0x22d3ee);
+          });
+        } else if (mode === 'flood') {
+          playSound('flood');
+          badgeEl.textContent = '未知單播泛洪';
+          hudTag.textContent = '泛洪 (Flooding)';
+          explainEl.textContent = 'PC-A 送出目的 MAC 不在表中的訊框 → ASIC 查表未命中，將訊框複製並泛洪（Flood）至同 VLAN 10 的所有其他埠（Port 5 與 Port 12）！';
+          speakText('未知單播泛洪演示。因為目的 MAC 位址尚未記錄在位址表中，交換器會將訊框複製並泛洪送往同一個 VLAN 內的所有其他連接埠。', { label: '講解：未知單播泛洪' });
+          spawnPacketOnCurve('pcA', false, 0xfbbf24, () => {
+            pulseAsicCore(0xfbbf24);
+            playSound('flood');
+            spawnPacketOnCurve('pcB', true, 0xfbbf24);
+            spawnPacketOnCurve('srvC', true, 0xfbbf24);
+          });
+        } else if (mode === 'unicast') {
+          playSound('packet');
+          badgeEl.textContent = '單播線速轉發';
+          hudTag.textContent = '單播轉發';
+          explainEl.textContent = 'PC-A 傳送訊框至 Server-C → CAM 表命中 Port 12！ASIC 直接建立 Port 1 ↔ Port 12 專屬點對點通道，其餘連接埠完全不受干擾。';
+          if (!state.tourActive) speakText('精準單播轉發演示。CAM 位址表成功命中第十二埠，主交換晶片立即建立第一埠到第十二埠的專屬線速通道，完全不干擾其他設備。', { label: '講解：單播線速轉發' });
+          if (!state.camTable.some((r) => r.port === 12)) {
+            state.camTable.push({ dev: 'Server-C 資料庫', mac: '00:1A:2B:3C:4D:03', port: 12, vlan: 10, age: 300 });
+            renderCamTable();
+          }
+          spawnPacketOnCurve('pcA', false, 0x34d399, () => {
+            pulseAsicCore(0x34d399);
+            playSound('select');
+            spawnPacketOnCurve('srvC', true, 0x34d399);
+          });
+        } else if (mode === 'vlan') {
+          playSound('packet');
+          badgeEl.textContent = 'VLAN 隔離生效';
+          hudTag.textContent = 'VLAN 20 隔離';
+          explainEl.textContent = '財務部 PC-D (VLAN 20) 發送廣播訊框 → 交換器檢查 802.1Q VLAN 標籤，嚴格阻斷訊框進入 VLAN 10（研發/資料庫），保護部門資安！';
+          speakText('VLAN 邏輯隔離演示。財務部終端位於 VLAN 20，交換器依據標籤嚴格阻隔廣播訊框進入 VLAN 10，有效防止廣播風暴並保障部門資安。', { label: '講解：VLAN 隔離' });
+          if (!state.camTable.some((r) => r.port === 18)) {
+            state.camTable.push({ dev: 'PC-D 財務終端', mac: '00:1A:2B:3C:4D:04', port: 18, vlan: 20, age: 300 });
+            renderCamTable();
+          }
+          spawnPacketOnCurve('pcD', false, 0xa855f7, () => {
+            pulseAsicCore(0xa855f7);
+            playSound('click');
+            spawnPacketOnCurve('pcD', true, 0xa855f7);
+          });
+        } else if (mode === 'hub') {
+          playSound('flood');
+          badgeEl.textContent = 'Hub 碰撞模擬';
+          hudTag.textContent = 'Hub 碰撞警告';
+          explainEl.textContent = '【對比模式：傳統 Hub】無 MAC 表與隔離機制，PC-A 與 PC-D 同時發送訊框導致全埠碰撞（紅光），頻寬被迫共享且效能驟降！';
+          speakText('傳統集線器對比模擬。集線器沒有 MAC 位址表，所有連接埠共用同一個碰撞網域，同時發送資料就會發生嚴重碰撞與頻寬壅塞。', { label: '講解：Hub 碰撞對比' });
+          spawnPacketOnCurve('pcA', false, 0xf43f5e, () => {
+            pulseAsicCore(0xf43f5e);
+            playSound('wrong');
+            ['pcB', 'srvC', 'pcD'].forEach((id) => spawnPacketOnCurve(id, true, 0xf43f5e));
+          });
+          spawnPacketOnCurve('pcD', false, 0xf43f5e);
+        }
+      }
+
+      // =========================================================================
+      // 10. RAYCASTING (CLICK & HOVER INTERACTION)
+      // =========================================================================
+      const raycaster = new THREE.Raycaster();
+      const mouseNDC = new THREE.Vector2();
+      const tooltipEl = document.getElementById('tooltip-3d');
+      const tooltipTitle = document.getElementById('tooltip-title');
+      const tooltipSub = document.getElementById('tooltip-sub');
+
+      function getHitAt(clientX, clientY) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        mouseNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        mouseNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(mouseNDC, camera);
+        const hits = raycaster.intersectObjects(interactiveObjects, false);
+        return hits.length > 0 ? hits[0].object.userData.interactive : null;
+      }
+
+      function updateHoverTooltip(clientX, clientY) {
+        if (camCtrl.isDragging) {
+          tooltipEl.classList.add('hidden');
+          return;
+        }
+        const hit = getHitAt(clientX, clientY);
+        if (hit) {
+          tooltipTitle.textContent = hit.label;
+          tooltipSub.textContent = hit.sub || '';
+          tooltipEl.style.left = Math.min(window.innerWidth - 220, clientX + 14) + 'px';
+          tooltipEl.style.top = Math.max(12, clientY - 36) + 'px';
+          tooltipEl.classList.remove('hidden');
+          renderer.domElement.style.cursor = 'pointer';
+        } else {
+          tooltipEl.classList.add('hidden');
+          renderer.domElement.style.cursor = 'grab';
+        }
+      }
+
+      function handleSceneClick(clientX, clientY) {
+        const hit = getHitAt(clientX, clientY);
+        if (!hit) return;
+
+        if (hit.type === 'part') {
+          selectPart(hit.id, true);
+        } else if (hit.type === 'character') {
+          interactWithCharacter(hit.id);
+        } else if (hit.type === 'rover') {
+          interactWithRover();
+        } else if (hit.type === 'device') {
+          const dev = END_DEVICES.find((d) => d.id === hit.id);
+          if (dev) {
+            showSpeech('🖥️', dev.name, `Port ${dev.port} · VLAN ${dev.vlan}`, `MAC 位址：${dev.mac}。點擊下方按鈕可直接從這台終端發送測試訊框至交換器！`, [
+              { label: '發送單播訊框', fn: () => runSimulation('unicast') },
+              { label: '測試 VLAN 隔離', fn: () => runSimulation('vlan') }
+            ]);
+            playSound('click');
+          }
+        } else if (hit.type === 'display') {
+          if (hit.id === 'noc') {
+            focusCamera(0, 1.32, 8.2, [0, 4.1, -6.5]);
+            showSpeech('📊', 'NOC 網路戰情主螢幕', '即時全埠遙測', `目前背板吞吐量 ${state.telemetry.throughput.toFixed(1)} Gbps，平均轉發延遲僅 ${state.telemetry.latency.toFixed(1)} 微秒，24 個連接埠皆維持全雙工運作。`);
+          } else if (hit.id === 'cam') {
+            focusCamera(0.55, 1.25, 4.8, [-5.5, 2.0, -3.2]);
+            switchTab('principle');
+          } else if (hit.id === 'thermal') {
+            focusCamera(-0.55, 1.25, 4.8, [5.5, 2.0, -3.2]);
+            showSpeech('🌡️', '溫控與風扇遙測屏', 'PWM 智慧散熱', `ASIC 晶片目前溫度 ${state.telemetry.temp.toFixed(1)}°C，三組軸流風扇以 ${Math.round(state.telemetry.rpm)} RPM 穩定排熱。`);
+          }
+          playSound('select');
+        }
+      }
+
+      // =========================================================================
+      // 11. UI INTERACTIONS, SPEECH BUBBLE & TOUR ENGINE
+      // =========================================================================
+      function showSpeech(avatar, name, role, text, actions, voiceOpts) {
+        document.getElementById('speech-avatar').textContent = avatar;
+        document.getElementById('speech-name').textContent = name;
+        document.getElementById('speech-role').textContent = role;
+        document.getElementById('speech-text').textContent = text;
+        const actEl = document.getElementById('speech-actions');
+        actEl.innerHTML = '';
+        (actions || []).forEach((a) => {
+          const btn = document.createElement('button');
+          btn.className = 'px-2.5 py-1 rounded-lg bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-400/40 text-[11px] font-semibold text-cyan-100 transition';
+          btn.textContent = a.label;
+          btn.addEventListener('click', a.fn);
+          actEl.appendChild(btn);
+        });
+        document.getElementById('speech-bubble').classList.remove('hidden');
+        const vOpts = Object.assign({ label: `${name}語音對話` }, voiceOpts || {});
+        speakText(text, vOpts);
+      }
+
+      function interactWithCharacter(id) {
+        playSound('select');
+        if (id === 'architect') {
+          animatedActors.architect.waveTimer = 2.0;
+          focusCamera(-0.42, 1.18, 6.2, [-2.5, 1.4, 2.5]);
+          showSpeech(
+            '👨‍💻',
+            '林工程師',
+            '網路架構師',
+            '嗨！交換器之所以能讓整個辦公室同時高速上網不打架，全靠內部的 Switching ASIC 晶片與 CAM 位址表。想直接看全拆解構造，還是看封包怎麼跑？',
+            [
+              { label: '全拆解看 ASIC', fn: () => { setExplode(100); selectPart('asicModule', true); } },
+              { label: '演練單播轉發', fn: () => { switchTab('principle'); runSimulation('unicast'); } }
+            ],
+            { pitch: 0.95, label: '林工程師解說中' }
+          );
+        } else if (id === 'technician') {
+          state.techPatrol = !state.techPatrol;
+          const pos = animatedActors.technician.group.position;
+          focusCamera(0.35, 1.18, 6.5, [pos.x, 1.4, pos.z]);
+          showSpeech(
+            '👩‍🔧',
+            '陳技師',
+            '機房維運巡檢員',
+            state.techPatrol
+              ? '好的，我繼續沿機櫃走道巡檢光纖模組與 PoE+ 供電狀態！隨時可以點擊我暫停回報。'
+              : '我已暫停巡檢！剛檢查完 24 埠 RJ45 與 4 個 10G SFP+ 光纖埠，目前 CRC 錯誤封包數為 0，散熱風道非常順暢。',
+            [
+              { label: state.techPatrol ? '暫停巡檢' : '繼續巡檢', fn: () => interactWithCharacter('technician') },
+              { label: '檢查散熱風扇', fn: () => selectPart('fanArray', true) }
+            ],
+            { pitch: 1.12, label: '陳技師回報中' }
+          );
+        }
+      }
+
+      function interactWithRover() {
+        playSound('select');
+        state.roverActive = !state.roverActive;
+        const pos = animatedActors.rover.group.position;
+        focusCamera(0.6, 1.15, 5.2, [pos.x, 0.7, pos.z]);
+        showSpeech(
+          '🤖',
+          '熱像巡檢機器人 R-01',
+          '自主紅外線監測',
+          `紅外線掃描回報：交換器 ASIC 表面溫度 ${state.telemetry.temp.toFixed(1)}°C（正常範圍），電源模組 38.6°C。目前狀態：${state.roverActive ? '自主巡航中' : '已定點待命'}。`,
+          [{ label: state.roverActive ? '定點待命' : '恢復巡航', fn: () => interactWithRover() }],
+          { pitch: 1.22, rate: 1.08, label: '巡檢機器人語音回報' }
+        );
+      }
+
+      function setExplode(percent) {
+        const clamped = Math.max(0, Math.min(100, percent));
+        state.explodeTarget = clamped / 100;
+        document.getElementById('explode-slider').value = clamped;
+        document.getElementById('explode-val').textContent = Math.round(clamped) + '%';
+        playSound('servo');
+      }
+
+      function selectPart(partId, moveCam) {
+        state.selectedPartId = partId;
+        const part = PARTS_DATA.find((p) => p.id === partId);
+        if (!part) return;
+
+        playSound('select');
+        if (state.explodeTarget < 0.45 && partId !== 'topCover' && partId !== 'frontPanel') {
+          setExplode(80);
+        }
+
+        // Update detail card
+        document.getElementById('part-badge').textContent = part.badge;
+        document.getElementById('part-title').textContent = `${part.name} (${part.en})`;
+        document.getElementById('part-desc').textContent = part.desc;
+        const specsEl = document.getElementById('part-specs');
+        specsEl.innerHTML = part.specs
+          .map(([k, v]) => `<div class="bg-slate-950/60 rounded-lg px-2 py-1 border border-slate-700/50"><span class="text-slate-400">${k}：</span><span class="text-sky-200 font-semibold">${v}</span></div>`)
+          .join('');
+
+        // Highlight selected button in list
+        document.querySelectorAll('.part-list-btn').forEach((btn) => {
+          const active = btn.dataset.partId === partId;
+          btn.classList.toggle('border-cyan-400/80', active);
+          btn.classList.toggle('bg-cyan-500/20', active);
+        });
+
+        // Subtle emissive highlight on 3D part
+        Object.keys(switchParts).forEach((k) => {
+          const entry = switchParts[k];
+          entry.mats.forEach((m) => {
+            if (m === asicCoreGlowMat) return;
+            if (k === partId) {
+              m.emissive.setHex(0x0ea5e9);
+              m.emissiveIntensity = 0.28;
+            } else {
+              m.emissive.setHex(0x000000);
+              m.emissiveIntensity = 0;
+            }
+          });
+        });
+
+        if (moveCam) {
+          const targetWorld = new THREE.Vector3(...part.offset)
+            .multiplyScalar(state.explodeTarget)
+            .add(switchRoot.position);
+          const camVec = new THREE.Vector3(...part.camOffset);
+          const radius = camVec.length();
+          const theta = Math.atan2(camVec.x, camVec.z);
+          const phi = Math.acos(Math.max(-1, Math.min(1, camVec.y / radius)));
+          focusCamera(theta, phi, Math.max(4.5, radius * 0.92), [targetWorld.x, targetWorld.y, targetWorld.z]);
+          if (!state.tourActive) {
+            speakText(`${part.name}。${part.desc}`, { label: `元件講解：${part.name}` });
+          }
+        }
+
+        switchTab('structure');
+      }
+
+      function switchTab(tabName) {
+        state.activeTab = tabName;
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          const isAct = btn.dataset.tab === tabName;
+          btn.classList.toggle('tab-active', isAct);
+          btn.classList.toggle('text-slate-300', !isAct);
+        });
+        document.querySelectorAll('.tab-content').forEach((el) => {
+          el.classList.toggle('hidden', el.id !== 'tab-' + tabName);
+        });
+      }
+
+      function renderPartList() {
+        const list = document.getElementById('part-list');
+        list.innerHTML = PARTS_DATA.map((p, idx) => `
+          <button data-part-id="${p.id}" class="part-list-btn w-full text-left px-3 py-2 rounded-xl bg-slate-900/65 hover:bg-sky-500/20 border border-slate-700/60 transition flex items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-slate-100">${idx + 1}. ${p.name}</div>
+              <div class="text-[10px] text-slate-400">${p.en}</div>
+            </div>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 shrink-0">${p.badge}</span>
+          </button>
+        `).join('');
+
+        list.querySelectorAll('.part-list-btn').forEach((btn) => {
+          btn.addEventListener('click', () => selectPart(btn.dataset.partId, true));
+        });
+      }
+
+      function renderCamTable() {
+        const tbody = document.getElementById('cam-table-body');
+        if (state.camTable.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="4" class="py-3 text-center text-amber-300">CAM 表目前為空，請觸發封包學習</td></tr>';
+          return;
+        }
+        tbody.innerHTML = state.camTable
+          .map((r) => `
+            <tr class="text-slate-200">
+              <td class="py-1.5 font-sans font-medium">${r.dev}</td>
+              <td class="py-1.5 text-cyan-300">${r.mac}</td>
+              <td class="py-1.5 font-bold text-emerald-300">P${r.port}</td>
+              <td class="py-1.5"><span class="px-1.5 py-0.5 rounded ${r.vlan === 20 ? 'bg-amber-500/25 text-amber-200' : 'bg-sky-500/25 text-sky-200'}">V${r.vlan}</span></td>
+            </tr>
+          `)
+          .join('');
+      }
+
+      // Quiz Engine
+      function renderQuiz() {
+        const q = QUIZ_QUESTIONS[state.quizIndex];
+        state.quizAnswered = false;
+        document.getElementById('quiz-score').textContent = state.quizScore;
+        document.getElementById('quiz-total').textContent = QUIZ_QUESTIONS.length;
+        document.getElementById('quiz-progress').textContent = `第 ${state.quizIndex + 1} 題 / 共 ${QUIZ_QUESTIONS.length} 題`;
+        document.getElementById('quiz-question').textContent = q.q;
+
+        const fb = document.getElementById('quiz-feedback');
+        fb.classList.add('hidden');
+        document.getElementById('btn-quiz-next').classList.add('hidden');
+        document.getElementById('btn-quiz-restart').classList.add('hidden');
+
+        const optsEl = document.getElementById('quiz-options');
+        optsEl.innerHTML = q.opts
+          .map((opt, idx) => `
+            <button data-idx="${idx}" class="quiz-opt-btn w-full text-left px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-sky-500/25 border border-slate-700 text-slate-100 transition">
+              <span class="font-bold text-cyan-300 mr-1.5">${String.fromCharCode(65 + idx)}.</span>${opt}
+            </button>
+          `)
+          .join('');
+
+        optsEl.querySelectorAll('.quiz-opt-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (state.quizAnswered) return;
+            state.quizAnswered = true;
+            const chosen = Number(btn.dataset.idx);
+            const isCorrect = chosen === q.ans;
+            if (isCorrect) {
+              state.quizScore++;
+              document.getElementById('quiz-score').textContent = state.quizScore;
+              playSound('correct');
+            } else {
+              playSound('wrong');
+            }
+
+            optsEl.querySelectorAll('.quiz-opt-btn').forEach((b) => {
+              const i = Number(b.dataset.idx);
+              if (i === q.ans) b.className = 'quiz-opt-btn w-full text-left px-3 py-2 rounded-xl bg-emerald-500/30 border border-emerald-400 text-emerald-100';
+              else if (i === chosen) b.className = 'quiz-opt-btn w-full text-left px-3 py-2 rounded-xl bg-rose-500/30 border border-rose-400 text-rose-100';
+              else b.classList.add('opacity-50');
+            });
+
+            fb.textContent = (isCorrect ? '✅ 答對了！' : '❌ 再想想！') + q.exp;
+            speakText((isCorrect ? '答對了！' : '再想想看！') + q.exp, { label: '測驗解析語音' });
+            fb.className = `rounded-xl p-2.5 text-xs ${isCorrect ? 'bg-emerald-500/15 border border-emerald-400/40 text-emerald-200' : 'bg-rose-500/15 border border-rose-400/40 text-rose-200'}`;
+            fb.classList.remove('hidden');
+
+            if (state.quizIndex < QUIZ_QUESTIONS.length - 1) {
+              document.getElementById('btn-quiz-next').classList.remove('hidden');
+            } else {
+              document.getElementById('btn-quiz-restart').classList.remove('hidden');
+            }
+          });
+        });
+      }
+
+      // Auto Tour Engine (Synced with Voice Narration)
+      function scheduleNextTourStop(delayMs) {
+        clearTimeout(state.tourTimer);
+        if (!state.tourActive) return;
+        state.tourTimer = setTimeout(() => {
+          if (state.tourActive) applyTourStop(state.tourIndex + 1);
+        }, delayMs);
+      }
+
+      function applyTourStop(idx) {
+        clearTimeout(state.tourTimer);
+        state.tourIndex = (idx + TOUR_STOPS.length) % TOUR_STOPS.length;
+        const stop = TOUR_STOPS[state.tourIndex];
+        document.getElementById('tour-step-badge').textContent = `${state.tourIndex + 1} / ${TOUR_STOPS.length}`;
+        document.getElementById('tour-title').textContent = stop.title;
+        document.getElementById('tour-desc').textContent = stop.desc;
+        setExplode(stop.explode * 100);
+        focusCamera(stop.cam.theta, stop.cam.phi, stop.cam.radius, stop.cam.target);
+        if (stop.action) runSimulation(stop.action);
+
+        if (state.voiceEnabled && 'speechSynthesis' in window) {
+          speakText(`${stop.title}。${stop.desc}`, {
+            label: `導覽第 ${state.tourIndex + 1} 站語音`,
+            onEnd: () => {
+              if (state.tourActive) scheduleNextTourStop(1600);
+            }
+          });
+        } else if (state.tourActive) {
+          scheduleNextTourStop(7000);
+        }
+      }
+
+      function startTour() {
+        state.tourActive = true;
+        document.getElementById('tour-banner').classList.remove('hidden');
+        document.getElementById('tour-btn-text').textContent = '暫停導覽';
+        applyTourStop(state.tourIndex);
+      }
+
+      function stopTour() {
+        state.tourActive = false;
+        clearTimeout(state.tourTimer);
+        stopVoiceNarration();
+        document.getElementById('tour-banner').classList.add('hidden');
+        document.getElementById('tour-btn-text').textContent = '自動導覽';
+      }
+
+      function updatePanelVisibility() {
+        const panel = document.getElementById('side-panel');
+        panel.style.transform = state.panelOpen ? 'translateX(0)' : 'translateX(calc(100% + 24px))';
+      }
+
+      // =========================================================================
+      // 12. EVENT BINDINGS
+      // =========================================================================
+      function bindUIEvents() {
+        document.getElementById('btn-reset-view').addEventListener('click', () => {
+          stopTour();
+          resetCameraToPanorama();
+        });
+
+        document.getElementById('btn-voice').addEventListener('click', toggleVoice);
+        document.getElementById('btn-speak-current').addEventListener('click', speakCurrentTab);
+        document.getElementById('btn-stop-speech').addEventListener('click', stopVoiceNarration);
+        document.getElementById('btn-speak-role').addEventListener('click', () => {
+          switchTab('role');
+          speakCurrentTab();
+        });
+        document.getElementById('btn-speak-part').addEventListener('click', () => {
+          const p = PARTS_DATA.find((item) => item.id === state.selectedPartId) || PARTS_DATA[2];
+          speakText(`${p.name}。${p.desc}`, { label: `講解：${p.name}` });
+        });
+        document.getElementById('btn-speak-quiz').addEventListener('click', () => {
+          const q = QUIZ_QUESTIONS[state.quizIndex];
+          speakText(`第 ${state.quizIndex + 1} 題。${q.q}`, { label: `朗讀第 ${state.quizIndex + 1} 題` });
+        });
+        document.getElementById('btn-audio').addEventListener('click', toggleAudio);
+
+        document.getElementById('btn-toggle-panel').addEventListener('click', () => {
+          state.panelOpen = !state.panelOpen;
+          updatePanelVisibility();
+          playSound('click');
+        });
+
+        document.getElementById('btn-tour').addEventListener('click', () => {
+          if (state.tourActive) stopTour();
+          else startTour();
+          playSound('click');
+        });
+        document.getElementById('btn-tour-prev').addEventListener('click', () => {
+          clearTimeout(state.tourTimer);
+          applyTourStop(state.tourIndex - 1);
+        });
+        document.getElementById('btn-tour-next').addEventListener('click', () => {
+          clearTimeout(state.tourTimer);
+          applyTourStop(state.tourIndex + 1);
+        });
+        document.getElementById('btn-tour-stop').addEventListener('click', stopTour);
+
+        document.getElementById('btn-close-speech').addEventListener('click', () => {
+          document.getElementById('speech-bubble').classList.add('hidden');
+        });
+
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            switchTab(btn.dataset.tab);
+            playSound('click');
+          });
+        });
+
+        // Explode controls
+        document.getElementById('explode-slider').addEventListener('input', (e) => {
+          setExplode(Number(e.target.value));
+        });
+        document.getElementById('btn-assemble').addEventListener('click', () => setExplode(0));
+        document.getElementById('btn-half-explode').addEventListener('click', () => setExplode(50));
+        document.getElementById('btn-full-explode').addEventListener('click', () => setExplode(100));
+        document.getElementById('btn-part-explode-focus').addEventListener('click', () => setExplode(100));
+
+        // Simulation buttons
+        document.getElementById('btn-send-packet').addEventListener('click', () => {
+          switchTab('principle');
+          runSimulation('unicast');
+        });
+        document.getElementById('btn-sim-hub').addEventListener('click', () => runSimulation('hub'));
+        document.getElementById('btn-sim-switch').addEventListener('click', () => runSimulation('unicast'));
+        document.getElementById('btn-op-learn').addEventListener('click', () => runSimulation('learn'));
+        document.getElementById('btn-op-flood').addEventListener('click', () => runSimulation('flood'));
+        document.getElementById('btn-op-unicast').addEventListener('click', () => runSimulation('unicast'));
+        document.getElementById('btn-op-vlan').addEventListener('click', () => runSimulation('vlan'));
+
+        document.getElementById('btn-flush-cam').addEventListener('click', () => {
+          state.camTable = [];
+          renderCamTable();
+          document.getElementById('sim-explain').textContent = 'CAM 位址表已清空！現在執行「MAC 位址學習」或「未知單播泛洪」，即可觀察交換器如何重新建立表單。';
+          playSound('click');
+        });
+
+        // Actor shortcuts
+        document.getElementById('btn-focus-architect').addEventListener('click', () => interactWithCharacter('architect'));
+        document.getElementById('btn-focus-tech').addEventListener('click', () => interactWithCharacter('technician'));
+        document.getElementById('btn-focus-rover').addEventListener('click', () => interactWithRover());
+
+        // Quiz buttons
+        document.getElementById('btn-quiz-next').addEventListener('click', () => {
+          state.quizIndex++;
+          renderQuiz();
+          playSound('click');
+        });
+        document.getElementById('btn-quiz-restart').addEventListener('click', () => {
+          state.quizIndex = 0;
+          state.quizScore = 0;
+          renderQuiz();
+          playSound('click');
+        });
+
+        window.addEventListener('resize', () => {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+      }
+
+      // =========================================================================
+      // 13. MAIN ANIMATION LOOP
+      // =========================================================================
+      const clock = new THREE.Clock();
+      let lastTelemetryUpdate = 0;
+      let lastDisplayRedraw = 0;
+      let autoAmbientPacketTimer = 0;
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const elapsed = clock.getElapsedTime();
+
+        // 1. Smooth Camera Control
+        updateCameraTransform();
+
+        // 2. Smooth Exploded View Interpolation
+        state.explodeCurrent += (state.explodeTarget - state.explodeCurrent) * 0.09;
+        Object.keys(switchParts).forEach((k) => {
+          const p = switchParts[k];
+          p.group.position.copy(p.offsetVec).multiplyScalar(state.explodeCurrent);
+        });
+        explodeGuideLines.forEach((g) => {
+          g.line.visible = state.explodeCurrent > 0.04;
+          g.line.scale.setScalar(Math.max(0.001, state.explodeCurrent));
+        });
+
+        // 3. Spin Cooling Fans (proportional to RPM)
+        const fanSpeed = (state.telemetry.rpm / 4000) * 10.5;
+        fanBlades.forEach((hub) => {
+          hub.rotation.z -= dt * fanSpeed;
+        });
+
+        // 4. Blink Rack & Switch Port LEDs
+        rackLeds.forEach((l) => {
+          const on = Math.sin(elapsed * l.speed + l.phase) > -0.2;
+          l.mat.color.setHex(on ? 0x10b981 : 0x064e3b);
+        });
+        portLedMats.forEach((pl) => {
+          if (pl.active) {
+            const blink = Math.sin(elapsed * 9 + pl.portIdx * 1.7) > 0;
+            pl.mat.color.setHex(pl.portIdx === 17 ? (blink ? 0xfbbf24 : 0x78350f) : blink ? 0x34d399 : 0x065f46);
+          }
+        });
+
+        // 5. Animate Characters & Thermal Rover
+        if (animatedActors.architect) {
+          const a = animatedActors.architect;
+          a.head.rotation.y = Math.sin(elapsed * 0.8) * 0.18;
+          if (a.waveTimer > 0) {
+            a.waveTimer -= dt;
+            a.leftArm.rotation.z = -2.4 + Math.sin(elapsed * 14) * 0.35;
+          } else {
+            a.leftArm.rotation.z += (0 - a.leftArm.rotation.z) * 0.1;
+          }
+        }
+
+        if (animatedActors.technician) {
+          const tech = animatedActors.technician;
+          if (state.techPatrol) {
+            const t = (elapsed * 0.12) % 1;
+            // Patrol path around back/right aisle
+            const angle = t * Math.PI * 2;
+            const nx = Math.cos(angle) * 5.6;
+            const nz = -4.2 + Math.sin(angle) * 1.6;
+            const dx = nx - tech.group.position.x;
+            const dz = nz - tech.group.position.z;
+            tech.group.position.set(nx, 0, nz);
+            tech.group.rotation.y = Math.atan2(dx, dz);
+            const walkSwing = Math.sin(elapsed * 6.5) * 0.45;
+            tech.leftLeg.rotation.x = walkSwing;
+            tech.rightLeg.rotation.x = -walkSwing;
+            tech.leftArm.rotation.x = -walkSwing * 0.7;
+          } else {
+            tech.leftLeg.rotation.x *= 0.85;
+            tech.rightLeg.rotation.x *= 0.85;
+          }
+        }
+
+        if (animatedActors.rover) {
+          const rv = animatedActors.rover;
+          rv.lidarRing.rotation.z += dt * 4.5;
+          if (state.roverActive) {
+            rv.t += dt * 0.35;
+            const rx = 6.2 + Math.sin(rv.t) * 1.1;
+            const rz = Math.cos(rv.t * 0.7) * 3.4;
+            const dx = rx - rv.group.position.x;
+            const dz = rz - rv.group.position.z;
+            rv.group.position.set(rx, 0, rz);
+            rv.group.rotation.y = Math.atan2(dx, dz);
+          }
+        }
+
+        // 6. Animate 3D Network Packets along Cables
+        for (let i = activePackets.length - 1; i >= 0; i--) {
+          const p = activePackets[i];
+          p.t += dt * p.speed * (p.reverse ? -1 : 1);
+          p.mesh.rotation.y += dt * 5;
+          if ((!p.reverse && p.t >= 1) || (p.reverse && p.t <= 0)) {
+            scene.remove(p.mesh);
+            activePackets.splice(i, 1);
+            if (p.onComplete) p.onComplete();
+          } else {
+            const pos = p.curve.getPointAt(Math.max(0, Math.min(1, p.t)));
+            p.mesh.position.copy(pos);
+          }
+        }
+
+        // Ambient gentle background traffic so lab always feels alive
+        autoAmbientPacketTimer += dt;
+        if (autoAmbientPacketTimer > 3.2 && activePackets.length === 0) {
+          autoAmbientPacketTimer = 0;
+          spawnPacketOnCurve('pcA', false, 0x38bdf8, () => {
+            spawnPacketOnCurve('srvC', true, 0x34d399);
+          });
+        }
+
+        // 7. Update Live Telemetry & 3D Monitor Canvases
+        if (elapsed - lastTelemetryUpdate > 0.8) {
+          lastTelemetryUpdate = elapsed;
+          const loadBoost = state.simMode === 'hub' ? 7.5 : activePackets.length * 1.8;
+          state.telemetry.throughput = Math.max(8.2, Math.min(26.4, 14.2 + Math.sin(elapsed * 0.7) * 2.1 + loadBoost));
+          state.telemetry.latency = state.simMode === 'hub' ? 18.5 + Math.random() * 6 : 2.1 + Math.random() * 0.6;
+          state.telemetry.temp = 43.2 + (state.telemetry.throughput / 25) * 6.5 + Math.sin(elapsed * 0.3) * 0.5;
+          state.telemetry.rpm = 3800 + (state.telemetry.temp - 40) * 180;
+          state.telemetry.poe = Math.round(138 + Math.sin(elapsed * 0.5) * 12);
+          state.telemetry.history.push(state.telemetry.throughput);
+          if (state.telemetry.history.length > 16) state.telemetry.history.shift();
+
+          // Update DOM KPIs
+          document.getElementById('kpi-throughput').textContent = state.telemetry.throughput.toFixed(1);
+          document.getElementById('kpi-latency').textContent = state.telemetry.latency.toFixed(1);
+          document.getElementById('kpi-temp').textContent = state.telemetry.temp.toFixed(1);
+          document.getElementById('kpi-rpm').textContent = Math.round(state.telemetry.rpm);
+          document.getElementById('kpi-poe').textContent = state.telemetry.poe;
+          document.getElementById('kpi-poe-bar').style.width = Math.round((state.telemetry.poe / 370) * 100) + '%';
+        }
+
+        if (elapsed - lastDisplayRedraw > 0.25) {
+          lastDisplayRedraw = elapsed;
+          redrawDynamicDisplays(elapsed);
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      // =========================================================================
+      // 14. BOOTSTRAP
+      // =========================================================================
+      window.addEventListener('load', () => {
+        if (window.lucide) window.lucide.createIcons();
+        buildLabArchitecture();
+        initDynamicDisplays();
+        buildSwitchModel();
+        buildConnectedDevices();
+        buildActors();
+        renderPartList();
+        renderCamTable();
+        renderQuiz();
+        bindUIEvents();
+        selectPart('asicModule', false);
+        switchTab('role');
+        updatePanelVisibility();
+        redrawDynamicDisplays(0);
+        animate();
+      });
+    })();
+  </script>
+</body>
+</html>
